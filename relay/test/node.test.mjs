@@ -17,7 +17,11 @@ test('Portable Node relay uses same protocol + persisted device authorization',a
  assert.equal(made.status,201);const profile=await made.json();
  assert.equal((await req(path,'DELETE')).status,401);
  assert.equal((await req(path,'POST',profile.deviceToken,{jsonrpc:'2.0',id:1,method:'tools/list'})).status,401);
- class LocalSocket extends WS{constructor(url){super(url.replace('wss://relay.example',base.replace('http','ws')),{origin});}}
+ let suspended=false;
+ class LocalSocket extends WS{
+  constructor(url){super(url.replace('wss://relay.example',base.replace('http','ws')),{origin});}
+  send(data,...args){if(suspended&&String(data).startsWith('000200'))return;return super.send(data,...args);}
+ }
  let count=0;
  client=createFrontendRelay({websocketUrl:'wss://relay.example/mcp/ws/'+id,deviceToken:profile.deviceToken,authorized:()=>true,WebSocketImpl:LocalSocket,dispatcher:async request=>{
   const message=JSON.parse(request.body);
@@ -27,6 +31,16 @@ test('Portable Node relay uses same protocol + persisted device authorization',a
  const call={jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'get_state',arguments:{}}};
  const r=await req(path,'POST',profile.connectorToken,call);assert.equal(r.status,200);assert.equal((await r.json()).result.content[0].text,'1');
  assert.equal((await req(path,'POST',profile.connectorToken,{...call,params:{name:'camera_picture'}})).status,403);
+ // Simulate a suspended JS runtime / apparently open socket, but no probe reply.
+ suspended=true;
+ const offline=await req(path,'POST',profile.connectorToken,{...call,id:2});
+ assert.equal(offline.status,503);assert.match((await offline.json()).error.message,/No tool was dispatched/);
+ assert.equal(count,1);
+ client.stop();
+ suspended=false;
+ await client.start();
+ const resumed=await req(path,'POST',profile.connectorToken,{...call,id:3});assert.equal(resumed.status,200);
+ assert.equal(count,2);
  assert.equal((await req(adminPath,'DELETE',admin)).status,200);
  assert.equal((await req(path,'POST',profile.connectorToken,call)).status,401);
  }finally{client?.stop();await app.close();}

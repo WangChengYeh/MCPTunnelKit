@@ -69,11 +69,36 @@
 - **不需要**：另一個 MCPTunnelKit App、使用者家中的 Mac／PC 常駐、手機上的 Node.js/CLI、原生 Tunnel Library、額外模型 API key。
 - Client 共用一份 JavaScript，可對接 **iOS、Android、Windows、macOS、Web**。Relay 由開發者部署一次供裝置連接，不是每位使用者都要架一台伺服器。
 - 麥克風及語音歸原廠 App 處理；MCPTunnelKit 不錄音、不轉送語音、不登入四家 AI 帳戶、不呼叫模型 API。原訂閱若不提供 MCP/語音能力，即明列不支援，不以付費模型 API 取代。
-- **iPhone 重要限制**：切換到 AI 原廠 App 後，Yoga2 的 WebView 可能被 iOS 暫停，WSS 可能斷線。是否能維持同機語音對話並操作背景 Yoga2，必須實機驗證；不得把已通過的伺服器測試當成背景運作成功。
+- **iPhone 重要限制**：切換到 AI 原廠 App 後，Yoga2 的 WebView 可能被 iOS 暫停，WSS 可能斷線。iOS 沒有通用網路請求喚醒機制；暫停後不能可靠即時執行 MCP。已實作存活驗證、過期指令拒絕與前景安全恢復。優先驗證反向安排：ChatGPT 背景語音、Yoga2 前景執行。不得把本機模擬測試當成 iPhone 背景成功。
 
-**目前開發狀態：** FrontendMCP 相容 JavaScript Client、Cloudflare Worker / Durable Objects Relay、獨立 Node.js / SQLite Relay 已實作。三組本機測試及 Cloudflare dry-run 通過，工具僅允許 `get_state`；尚未正式部署、尚未接入 Yoga2、四家原廠訂閱／語音皆未完成驗證。ChatGPT 另需完整外部 OAuth 授權流程。
+**目前開發狀態：** FrontendMCP 相容 JavaScript Client、Cloudflare Worker / Durable Objects Relay、獨立 Node.js / SQLite Relay 已實作。六組本機測試及 Cloudflare dry-run 通過，工具僅允許 `get_state`；尚未正式部署、尚未接入 Yoga2、四家原廠訂閱／語音皆未完成驗證。ChatGPT 另需完整外部 OAuth 授權流程。
 
-### 1.5 Relay 部署選項（不綁定服務商）
+### 1.5 iPhone 切換 App：背景執行問題（優先驗收）
+
+**結論：不能依賴 Yoga2 在 iOS 暫停後收到並執行即時 MCP。** Cloudflare、ngrok、OpenAI Tunnel 或替換語言皆不能改變 OS 暫停限制。[Apple 背景執行限制](https://developer.apple.com/forums/thread/717396)、[UIKit 背景執行時間](https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time)、[App Store Review 2.5.4](https://developer.apple.com/app-store/review/guidelines/)。
+
+Yoga2 既有的操作方式（ChatGPT 官方支援背景語音，本專案 Relay 尚未完成原廠 MCP 實機驗證）：
+
+```text
+同一支 iPhone
+  ChatGPT Live（背景：使用原有語音及麥克風）
+       ↕ AI 原廠雲端 / MCP Connector
+       ↕ MCP Relay Server
+  Yoga2（前景：MCPTunnelKit JavaScript Client + Local MCP）
+```
+
+1. ChatGPT 設定 → 語音 → 開啟「背景對話」，啟動有權限的原廠 Live 對話。
+2. 返回 Yoga2，明確啟用 MCP 並建立連線；Yoga2 保持前景。
+3. 直接對仍在背景通話的 ChatGPT 說話，測同一對話的三次 get_state。
+4. 驗證原有訂閱、原廠語音及自訂 Connector 權限；若需要畫面核准，依原廠提示處理。
+
+[ChatGPT 官方背景語音說明](https://help.openai.com/en/articles/20001274-chatgpt-voice)；[Claude 官方語音說明](https://support.claude.com/en/articles/11101966-use-voice-mode) 確認支援原廠語音及部分已連接工具，但未明確保證切換 App 後語音持續，此路徑須獨立測試。
+
+**本專案已實作：** 每次 MCP 呼叫前要求 Yoga2 JS 回覆一次性存活挑戰（1.5 秒內）；失敗即返回 503/-32001，不下送工具。呼叫附一次性 lease，Client 超過 2.5 秒或重播時拒絕執行。頁面 hidden/pagehide 立即停止；回前景由宿主明確確認授權後重新 start，不補執行先前指令。
+
+尚待實機驗證：Yoga2 原生宿主前景事件、背景語音中的原廠自訂 MCP；若必須由 **Yoga2 在背景執行**，APNs 靜默推播僅可作最佳努力研究，不保證送達、更不能假設能恢復 WKWebView。普通推播可提示使用者返回 Yoga2；不可使用偽造音訊、VoIP 或定位保活。詳見 [背景驗收與替代方案](relay/README.md#iphone-背景驗收)。
+
+### 1.6 Relay 部署選項（不綁定服務商）
 
 OpenAI 官方 Secure MCP Tunnel 亦納入可選服務：可由官方支援的部署環境連接 MCP endpoint，但不列為 Yoga2 的必要元件。官方 Tunnel 並非通用 WebSocket Relay，原廠權限與實際整合仍待驗證。
 
@@ -99,7 +124,7 @@ ngrok 免費限制：[官方文件](https://ngrok.com/docs/pricing-limits/free-p
 - [failip/frontendmcp](https://github.com/failip/frontendmcp/tree/788d108f98279e389bb978cea467d5f70c32d7a6)：原始碼與協定審查基準 commit，提供瀏覽器 / Web Worker 的 JavaScript MCP transport，以及 Bun/TypeScript 和 Rust self-host Relay。
 - npm Registry 實際查得 `frontendmcp@1.0.5`；[npm 套件](https://www.npmjs.com/package/frontendmcp)。其封裝為 ESM，依賴官方 `@modelcontextprotocol/sdk`，使用 WebSocket、crypto.randomUUID 等 Web API，沒有需於手機執行的 Node.js CLI 或原生二進位。
 - npm tarball 實測 8,809 bytes（解壓 27,509 bytes，不含依賴）。使用 esbuild 將該套件和其 server/transport 相依套件打包為瀏覽器 ESM，產物 minified 382,873 bytes、gzip 106,469 bytes；這是本次單獨 bundle 的大小，不是 Yoga2 增量或實際安裝大小。
-- 本機測試：實際安裝 npm 1.0.5，使用 Node.js 24 的 WebSocket 與 loopback 測試 Relay，驗證非空 token、MCP initialize、initialized notification、tools/list，以及同一連線三次 fixture `get_state`。未使用真正 Yoga2 runtime、第三方託管 Relay 或原廠 AI 帳戶。
+- 本機測試：實際安裝 npm 1.0.5，使用 Node.js 24 的 WebSocket 與 loopback 測試 Relay，驗證非空 token、MCP initialize、initialized notification、tools/list，以及同一連線三次 fixture `get_state`。新版亦驗證存活確認與過期／重播拒絕。未使用真正 Yoga2 runtime、第三方託管 Relay 或原廠 AI 帳戶。
 
 ### 對接 Yoga2 五個平台
 
@@ -151,6 +176,8 @@ FrontendMCP [PROTOCOL.md](https://github.com/failip/frontendmcp/blob/788d108f982
 OpenAI 舊 Apps FAQ 曾說 Voice 不支援 apps；最新 [ChatGPT Voice/Live](https://help.openai.com/en/articles/20001274-chatgpt-voice) 指出 Live 可用帳戶已授權 plugins，需以最新 Live 行為與實際自訂 plugin 驗證為準。這不等於所有個人方案能建立自訂 MCP。原廠文件：[ChatGPT 自訂 MCP](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)、[ChatGPT OAuth](https://developers.openai.com/plugins/build/auth)、[Claude Connectors](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities)、[Gemini Connected Apps](https://support.google.com/gemini/answer/17209137)、[Grok Connectors](https://docs.grok.com/grok/connectors)、[Grok Tunnel](https://docs.grok.com/grok/connectors/custom-mcp-tunneling)。
 
 ### 下一步
+
+優先驗證 Claude 原訂閱 MCP Connector，維持 Yoga2 既有的 ChatGPT 背景 Live + Yoga2 前景操作方式。另測 Claude 切換 App 後語音行為；不可宣稱已解決 Yoga2 背景常駐。
 
 已完成安全 JS Relay Adapter、本機實際 Cloudflare runtime／Node.js／WebSocket MCP 測試，認證及工具 allowlist 兩端檢查，並驗證三次 get_state；尚未使用 Yoga2 真實資料。下一步：由部署方選擇 Cloudflare、Node.js + ngrok 或其他 HTTPS 入口，完成裝置配對 UI、正式限流、安全審查及外部 OAuth 授權伺服器，再實測 Claude 原訂閱與具資格的 ChatGPT Live。ChatGPT resource server 僅完成 JWT 驗證和 Protected Resource Metadata，不是完整 OAuth 登入。Yoga2 宿主配合五平台前景／背景及安全授權驗證。
 

@@ -14,7 +14,7 @@ const rpc=(method,id=1,params={})=>({jsonrpc:'2.0',method,id,params});
 const wait=async f=>{for(let i=0;i<100;i++){if(f())return;await delay(20);}throw Error('timeout');};
 test('Worker: real workerd, authorization, device isolation, protocol and revocation',async()=>{
  const out=await build({entryPoints:['src/worker.mjs'],bundle:true,platform:'browser',format:'esm',write:false});
- const mf=new Miniflare({modules:[{type:'ESModule',path:'worker.mjs',contents:out.outputFiles[0].text}],durableObjects:{DEVICES:{className:'DeviceRelay',useSQLite:true}},bindings:{ADMIN_TOKEN:admin,PUBLIC_ORIGIN:publicOrigin},compatibilityDate:'2025-05-05'});
+ const mf=new Miniflare({modules:[{type:'ESModule',path:'worker.mjs',contents:out.outputFiles[0].text}],durableObjects:{DEVICES:{className:'DeviceRelay',useSQLite:true}},bindings:{ADMIN_TOKEN:admin,PUBLIC_ORIGIN:publicOrigin,ALLOW_LEGACY_FIXTURE:'1'},compatibilityDate:'2025-05-05'});
  const clients=[];
  try{
  const address=await mf.ready;
@@ -64,7 +64,7 @@ test('Worker: real workerd, authorization, device isolation, protocol and revoca
  }finally{consent=false;bridge.stop();}
  // Existing upstream npm client speaks the same first-packet auth and frames.
  const id2=crypto.randomUUID();
- const p2=await (await req('/admin/devices/'+id2,{method:'POST',token:admin,body:config})).json();
+ const p2=await (await req('/admin/devices/'+id2,{method:'POST',token:admin,body:{...config,allowLegacyFixture:true}})).json();
  const original=globalThis.WebSocket;
  globalThis.WebSocket=LocalSocket;
  let upstream;

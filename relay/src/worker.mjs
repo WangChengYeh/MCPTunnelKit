@@ -1,6 +1,7 @@
 import {MAX_REQUEST,MAX_RESPONSE,validId,randomToken,hash,eq,bearer,isToken,safeOrigin,publicOrigin,oauthConfig,authorizedOAuth,readText,json} from './security.mjs';
 const tools = new Set(['get_state']); // alpha: no delegation, camera, mic, or mutation
 const timeoutMs = 12_000;
+const probeTimeoutMs = 1_500;
 const maxConnections = 4;
 const open = ws => ws.readyState===1;
 const deny = () => json(403,{error:'forbidden'});
@@ -31,7 +32,7 @@ export default {
  }
 };
 export class DeviceRelay {
- constructor(ctx,env) {this.ctx=ctx;this.env=env;this.pending=null;this.authTimers=new Map();}
+ constructor(ctx,env) {this.ctx=ctx;this.env=env;this.pending=null;this.busy=false;this.authTimers=new Map();}
  async config(){return this.ctx.storage.get('config');}
  active(config){return !!config&&config.expiresAt>Date.now();}
  closeSocket(ws,code=1000){try{ws.close(code,'relay closed');}catch{}}
@@ -45,7 +46,7 @@ export class DeviceRelay {
   }
   if(request.method!=='POST')return json(405,{error:'method_not_allowed'});
   let data;try{data=JSON.parse(await readText(request,4096));}catch{return json(400,{error:'invalid_config'});}
-  if(!data||!['claude','chatgpt'].includes(data.provider)||!safeOrigin(data.origin)||
+  if(!data||(data.allowLegacyFixture!==undefined&&(typeof data.allowLegacyFixture!=='boolean'||(data.allowLegacyFixture&&this.env.ALLOW_LEGACY_FIXTURE!=='1')))||!['claude','chatgpt'].includes(data.provider)||!safeOrigin(data.origin)||
     !Array.isArray(data.allowedTools)||data.allowedTools.length!==1||!tools.has(data.allowedTools[0])||
     !Number.isInteger(data.ttlHours)||data.ttlHours<1||data.ttlHours>168||
     (data.provider==='chatgpt'&&(!oauthConfig(this.env)||typeof data.oauthSubject!=='string'||!data.oauthSubject||data.oauthSubject.length>256)))
@@ -53,7 +54,7 @@ export class DeviceRelay {
   const deviceToken=randomToken(),connectorToken=data.provider==='claude'?randomToken():null;
   const config={generation:crypto.randomUUID(),deviceHash:await hash(deviceToken),
    connectorHash:connectorToken?await hash(connectorToken):null,oauthSubject:data.provider==='chatgpt'?data.oauthSubject:null,
-   provider:data.provider,origin:data.origin,allowedTools:data.allowedTools,expiresAt:Date.now()+data.ttlHours*3600_000};
+   provider:data.provider,origin:data.origin,allowedTools:data.allowedTools,allowLegacyFixture:data.allowLegacyFixture===true,expiresAt:Date.now()+data.ttlHours*3600_000};
   await this.ctx.blockConcurrencyWhile(async()=>{await this.ctx.storage.put('config',config);this.invalidate();});
   return json(201,{deviceToken,...(connectorToken?{connectorToken}:{}),expiresAt:config.expiresAt});
  }
@@ -92,7 +93,7 @@ export class DeviceRelay {
   if(!accept.includes('application/json')&&!accept.includes('*/*'))return json(406,{error:'json_response_required'});
   if(!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json'))return json(415,{error:'json_required'});
   let message,body;try{body=await readText(request,MAX_REQUEST);message=JSON.parse(body);}catch{return rpcError(400,null,-32700,'Invalid or oversized request');}
-  if(!message||Array.isArray(message)||message.jsonrpc!=='2.0'||typeof message.method!=='string')return rpcError(400,null,-32600,'Invalid request');
+  if(!message||Array.isArray(message)||Object.hasOwn(message,'__mcptunnelkitLease')||message.jsonrpc!=='2.0'||typeof message.method!=='string')return rpcError(400,null,-32600,'Invalid request');
   const notice=message.method==='notifications/initialized'&&!Object.hasOwn(message,'id');
   const allowed=['initialize','ping','tools/list','tools/call'];
   if(!notice&&(!allowed.includes(message.method)||!validRpcId(message.id)))return rpcError(400,message.id,-32600,'Unsupported request');
@@ -100,17 +101,33 @@ export class DeviceRelay {
   if(message.method==='tools/call'&&message.params?.arguments!==undefined&&(!message.params.arguments||Array.isArray(message.params.arguments)||typeof message.params.arguments!=='object'))return rpcError(400,message.id,-32602,'Invalid arguments');
   // Read current generation again; a rotation may have occurred while reading body.
   const now=await this.config();if(!this.active(now)||now.generation!==config.generation)return authChallenge(this.env,route.id);
-  if(this.pending)return json(429,{error:'one_request_at_a_time'},{'Retry-After':'1'});
-  const socket=this.ctx.getWebSockets().find(ws=>open(ws)&&ws.deserializeAttachment()?.authorized&&ws.deserializeAttachment()?.generation===config.generation);
-  if(!socket)return unavailable();
-  const a=socket.deserializeAttachment();
+  if(this.busy||this.pending)return json(429,{error:'one_request_at_a_time'},{'Retry-After':'1'});
+  const socket=this.ctx.getWebSockets().find(ws=>open(ws)&&ws.deserializeAttachment()?.authorized&&ws.deserializeAttachment()?.generation===config.generation&&(ws.deserializeAttachment()?.leaseV1||(config.allowLegacyFixture&&this.env.ALLOW_LEGACY_FIXTURE==='1')));
+  if(!socket)return notice?new Response(null,{status:202}):rpcError(503,message.id,-32001,'Yoga2 is offline or backgrounded; open Yoga2 and retry explicitly. No tool was dispatched.');
+  this.busy=true;
+  try{
+  let a=socket.deserializeAttachment(),nonce=null;
+  if(a.leaseV1){
+   nonce=crypto.randomUUID();
+   const alive=await new Promise(resolve=>{
+    const timer=setTimeout(()=>this.finish(null),probeTimeoutMs);
+    this.pending={kind:'probe',socket,id:'000',nonce,resolve,timer};
+    try{socket.send('000'+JSON.stringify({jsonrpc:'2.0',method:'notifications/relay_probe',params:{nonce}}));}catch{this.finish(null);}
+   });
+   if(!alive){this.closeSocket(socket,1008);return notice?new Response(null,{status:202}):rpcError(503,message.id,-32001,'Yoga2 did not respond; open Yoga2 in the foreground and retry explicitly. No tool was dispatched.');}
+   const current=await this.config();
+   if(!this.active(current)||current.generation!==config.generation)return authChallenge(this.env,route.id);
+   a=socket.deserializeAttachment();
+   if(!open(socket)||!a?.authorized||a.generation!==config.generation)return unavailable();
+   body=JSON.stringify({...message,__mcptunnelkitLease:nonce});
+  }
   if(a.seq>=4095){this.closeSocket(socket,1012);return unavailable();}
   a.seq++;socket.serializeAttachment(a);const id=a.seq.toString(16).padStart(3,'0');
   // Never reuse a relay request ID on a connection; late results cannot match another call.
   if(notice){try{socket.send(id+body);}catch{return unavailable();}return new Response(null,{status:202,headers:{'Cache-Control':'no-store'}});}
   const result=await new Promise(resolve=>{
     const timer=setTimeout(()=>this.finish(null),timeoutMs);
-    this.pending={socket,id,rpcId:message.id,method:message.method,resolve,timer};
+    this.pending={kind:'call',socket,id,rpcId:message.id,method:message.method,resolve,timer};
     try{socket.send(id+body);}catch{this.finish(null);}
   });
   if(!result)return rpcError(504,message.id,-32000,'Device unavailable or outcome unknown; do not retry automatically');
@@ -126,6 +143,7 @@ export class DeviceRelay {
     response={protocolVersion:response.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'MCPTunnelKit',version:'0.2.0'}};
   }
   return json(200,{jsonrpc:'2.0',id:message.id,result:response});
+  }finally{this.busy=false;}
  }
  async webSocketMessage(ws,message) {
   const a=ws.deserializeAttachment();if(!a)return this.closeSocket(ws,1008);
@@ -135,15 +153,21 @@ export class DeviceRelay {
     if(Date.now()>a.authDeadline||!isToken(packet?.token))return this.closeSocket(ws,1008);
     const digest=await hash(packet.token),config=await this.config();
     if(!this.active(config)||a.generation!==config.generation||!eq(digest,config.deviceHash))return this.closeSocket(ws,1008);
+    if(packet.leaseV1!==true&&!(config.allowLegacyFixture&&this.env.ALLOW_LEGACY_FIXTURE==='1'))return this.closeSocket(ws,1008);
     if(ws.deserializeAttachment()?.authorized)return this.closeSocket(ws,1008);
     if(this.ctx.getWebSockets().some(other=>other!==ws&&open(other)&&other.deserializeAttachment()?.authorized))return this.closeSocket(ws,1008);
     clearTimeout(this.authTimers.get(ws));this.authTimers.delete(ws);
-    ws.serializeAttachment({...a,authorized:true});
+    ws.serializeAttachment({...a,authorized:true,leaseV1:packet.leaseV1===true});
     // Reserved control frame, also a valid notification for upstream FrontendMCP.
     ws.send('000'+JSON.stringify({jsonrpc:'2.0',method:'notifications/relay_ready'}));return;
   }
   const p=this.pending;
   if(!p||p.socket!==ws||message.slice(0,3)!==p.id)return;
+  if(p.kind==='probe'){
+   let ack;try{ack=JSON.parse(message.slice(6));}catch{return;}
+   if(message.slice(3,6)==='200'&&ack?.nonce===p.nonce)this.finish(true);
+   return;
+  }
   if(message.slice(3,6)!=='200'){this.finish(null);return;}
   let response;try{response=JSON.parse(message.slice(6));}catch{this.finish(null);return;}
   if(!response||Array.isArray(response)||response.jsonrpc!=='2.0'||response.id!==p.rpcId||(!Object.hasOwn(response,'result')&&!Object.hasOwn(response,'error'))){this.finish(null);return;}
