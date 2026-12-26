@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mcptunnelkit-relay",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2025-05-05",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{"name":"DEVICES","class_name":"DeviceRelay"}]
+  },
+  "migrations": [{"tag":"v1","new_sqlite_classes":["DeviceRelay"]}],
+  "observability": {"enabled": false}
+}
