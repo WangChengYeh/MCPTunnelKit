@@ -1,0 +1,10 @@
+build/
+dist/
+*.xcframework/
+.DS_Store
+.env
+.env.*
+*.token
+*.xcuserstate
+xcuserdata/
+node_modules/
