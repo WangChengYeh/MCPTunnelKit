@@ -2,27 +2,78 @@
 
 **跨平台 JavaScript MCP Relay SDK｜Yoga2 優先｜既有 AI 訂閱優先**
 
-MCPTunnelKit 是供 iOS、Android、Windows、macOS、Web 使用的跨平台 MCP 連線 SDK（iOS 優先驗收）。第一個整合對象為 [Yoga2](https://github.com/WangChengYeh/Yoga2)（JavaScript 為核心），之後其他具有 Local MCP Server 的 App 也可使用。
+## 1. MCPTunnelKit 是什麼？跑在哪裡？
 
-使用者在 ChatGPT、Claude、Gemini、Grok 原廠 App 中登入自己的帳戶、使用自己的訂閱額度及原廠語音服務，透過原廠 MCP Connector 控制同一支手機上的 Local MCP Server。不需另外安裝本專案的 App，也不需 Mac／PC 在日常使用時常駐。此目標尚需原廠 Connector、語音與實機驗收。
+**MCPTunnelKit 是一套嵌入 Yoga2 等 App 的 JavaScript MCP Client Library，加上一套可自行部署的 MCP Relay Server。Client 在使用者的裝置上執行；Relay Server 在可被 AI 雲端連到的伺服器上執行。**
 
-**目前進度：已實作 FrontendMCP 相容 JavaScript Client、Cloudflare Worker / Durable Objects Relay、獨立 Node.js / SQLite Relay；三組本機測試通過（含實際 workerd、npm FrontendMCP、外部 OAuth JWT 驗證及 Node 轉送）；Cloudflare dry-run 打包成功。開放工具僅 get_state。尚未正式部署、接入 Yoga2 或完成四家實際訂閱／語音驗證。**
+使用者仍然開啟 ChatGPT、Claude、Gemini 或 Grok 的原廠 App，使用原有帳戶、訂閱、麥克風與語音對話。MCPTunnelKit 只負責讓原廠 AI 可以透過 MCP 操作同一支手機上的 Yoga2；它不是另一個 AI App、Agent 或語音服務。
 
-## 1. 正式架構：不綁定服務商
+### 1.1 完整架構：以 iPhone 為例
 
 ```text
-ChatGPT / Claude / Gemini / Grok 原廠 App
-  原廠登入、訂閱、語音、Cloud Session
-                  ↕ 原廠 MCP Connector（HTTPS）
-      ┌───────────────────────────────────────┐
-      │ 自建 Relay：Cloudflare 或 Node.js     │
-      │ Node.js 可搭配 ngrok / Caddy / VPS    │
-      └──────────────────┬────────────────────┘
-                         ↕ WSS（裝置主動連線）
-             Yoga2 共用 JavaScript Client
-                         ↕
-                   Yoga2 MCP dispatcher
+┌───────────────── 同一支 iPhone ───────────────────┐
+│                                                   │
+│  ChatGPT / Claude / Gemini / Grok 原廠 App           │
+│  使用者自己的訂閱、麥克風、語音及對話介面          │
+│           │                                       │
+└───────────┼───────────────────────────────────────┘
+            ↕ 原廠 App 與 AI 雲端連線
+┌───────────┴───────── AI 原廠雲端 ─────────────────┐
+│  LLM 推論、Cloud Session、MCP Connector（Client）  │
+└───────────┬───────────────────────────────────────┘
+            ↕ HTTPS / MCP（原廠授權）
+┌───────────┴───────── Relay 部署端 ──────────────────┐
+│  MCPTunnelKit Relay Server                         │
+│  Cloudflare Worker 或自架 Node.js                  │
+│  選配 ngrok / 其他 HTTPS 入口                       │
+└───────────┬───────────────────────────────────────┘
+            ↕ WSS（由 Yoga2 主動建立連線）
+┌───────────┴─────── 同一支 iPhone ──────────────────┐
+│  Yoga2 App                                        │
+│    ┌─────────────────────────────────────────┐    │
+│    │ MCPTunnelKit JavaScript Client Library   │    │
+│    └───────────────────┬─────────────────────┘    │
+│                        ↕ 程序內 callback          │
+│             Yoga2 Local MCP dispatcher            │
+│                        ↕                         │
+│             Yoga2 的工具、狀態及操作              │
+└───────────────────────────────────────────────────┘
 ```
+
+上下兩個 iPhone 框是**同一台實體手機上的兩個 App**，不是兩台手機。原廠 MCP Connector 在 AI 服務端發出 MCP 呼叫；手機不需要直接對外開放 localhost 或監聽 port。
+
+### 1.2 每個元件在哪裡執行？
+
+| 元件 | 執行位置 | 負責事項 |
+|---|---|---|
+| AI 原廠 App | iPhone（或使用者其他裝置） | 原廠登入、訂閱、麥克風、語音及對話介面 |
+| AI 原廠服務 / MCP Connector | AI 原廠雲端 | 推論、Cloud Session、MCP tools/list、tools/call |
+| **MCPTunnelKit Client Library** | **手機 Yoga2 App 內的 JavaScript / WebView** | 主動建立 WSS、授權、將指令交給本機 dispatcher、回傳結果 |
+| **MCPTunnelKit Relay Server** | **開發者部署的雲端或自架主機** | 公開 HTTPS MCP endpoint、WebSocket 連線、裝置隔離、認證與轉送 |
+| Yoga2 Local MCP | 手機 Yoga2 App 內 | 真正執行 MCP 工具；沿用既有 dispatcher，不必新增 HTTP listener |
+
+### 1.3 使用流程
+
+1. 使用者在 Yoga2 明確啟用「讓 AI 操作」，完成裝置配對。
+2. Yoga2 內的 MCPTunnelKit Client 主動連到 Relay Server 的 WSS endpoint。
+3. 使用者在有資格的 AI 原廠帳戶中，設定並授權該裝置的 MCP Connector。
+4. 使用者在原廠 App 開啟對話、以原廠麥克風和語音下指令。
+5. AI 原廠雲端送出 MCP 呼叫，Relay 驗證授權並轉送給 Yoga2。
+6. Yoga2 的 dispatcher 執行授權工具，結果沿原連線返回 AI 原廠雲端，AI 繼續原廠對話或語音回覆。
+
+以上是目標流程；目前已驗證本機 Relay 通訊，尚未驗證原廠 App 語音及同一 Cloud Session 實際操作。
+
+### 1.4 使用者需要什麼？不需要什麼？
+
+- **需要**：Yoga2 及有 MCP Connector 使用資格的原廠 AI 帳戶、網路、已部署的 Relay。
+- **不需要**：另一個 MCPTunnelKit App、使用者家中的 Mac／PC 常駐、手機上的 Node.js/CLI、原生 Tunnel Library、額外模型 API key。
+- Client 共用一份 JavaScript，可對接 **iOS、Android、Windows、macOS、Web**。Relay 由開發者部署一次供裝置連接，不是每位使用者都要架一台伺服器。
+- 麥克風及語音歸原廠 App 處理；MCPTunnelKit 不錄音、不轉送語音、不登入四家 AI 帳戶、不呼叫模型 API。原訂閱若不提供 MCP/語音能力，即明列不支援，不以付費模型 API 取代。
+- **iPhone 重要限制**：切換到 AI 原廠 App 後，Yoga2 的 WebView 可能被 iOS 暫停，WSS 可能斷線。是否能維持同機語音對話並操作背景 Yoga2，必須實機驗證；不得把已通過的伺服器測試當成背景運作成功。
+
+**目前開發狀態：** FrontendMCP 相容 JavaScript Client、Cloudflare Worker / Durable Objects Relay、獨立 Node.js / SQLite Relay 已實作。三組本機測試及 Cloudflare dry-run 通過，工具僅允許 `get_state`；尚未正式部署、尚未接入 Yoga2、四家原廠訂閱／語音皆未完成驗證。ChatGPT 另需完整外部 OAuth 授權流程。
+
+### 1.5 Relay 部署選項（不綁定服務商）
 
 OpenAI 官方 Secure MCP Tunnel 亦納入可選服務：可由官方支援的部署環境連接 MCP endpoint，但不列為 Yoga2 的必要元件。官方 Tunnel 並非通用 WebSocket Relay，原廠權限與實際整合仍待驗證。
 
@@ -40,16 +91,6 @@ ngrok 免費限制：[官方文件](https://ngrok.com/docs/pricing-limits/free-p
 ## 2. 五平台共用 JavaScript Relay：FrontendMCP 評估
 
 研究日期：2026-12-27。**JavaScript Relay 路徑已實作本機原型，目前不是已發佈的五平台功能。**
-
-```text
-四家 AI 原廠 App（既有訂閱、Cloud Session、語音）
-         ↕ HTTPS Streamable HTTP MCP / 原廠授權
-     MCP Relay（可自行部署；多使用者隔離）
-         ↕ WSS（客戶端主動連線）
-Yoga2 五平台共用 JavaScript Relay Client
-         ↕ 明確授權、工具 allowlist
-Yoga2 既有 MCP dispatcher / commands
-```
 
 這條路徑不需要每個 OS 編譯原生 Tunnel Library，也不需要 Mac 常駐。MCP Relay 只轉送資料；模型推論、登入與語音由原廠 AI App 處理。
 
@@ -74,7 +115,7 @@ Yoga2 既有 MCP dispatcher / commands
 
 五個容器具有前端 WebSocket 路徑，但不代表直接 npm install 就能對接完成。現有 `window.__yoga2Remote.handle({method,path,headers,body})` 與 `commands.list()/call()` 應沿用。可研究薄 adapter 將指定 tools/list、tools/call 交給既有 dispatcher，而非重新維護 Yoga2 全部工具。現有 JS dispatcher 將授權責任交給 native 層，若改走純 JS Relay，必須把每次呼叫的前置授權、最小工具權限、使用者暫停、撤銷與可見狀態接回既有「讓 AI 操作」功能；不能直接把整個 dispatcher 暴露。現有雲端開關在商店版有限制，是否開放及商店合規由 Yoga2 負責人確認。
 
-FrontendMCP [PROTOCOL.md](https://github.com/failip/frontendmcp/blob/788d108f98279e389bb978cea467d5f70c32d7a6/PROTOCOL.md) 的 Relay 只有 JSON-RPC body 與 request correlation，未轉送完整 HTTP MCP headers。Yoga2 較新版 MCP 協定需要 protocolVersion、Mcp-Method、Mcp-Name 等 headers；正式 adapter 應驗證並支援相容舊版 initialize 或正確保留新版 metadata，不能宣稱透明轉送任何版本。頁面在換課時重載，必須先定義穩定裝置 ID 與短期會話憑證、連線 teardown、重新連線 backoff、重覆請求防護及逾時未知結果。SDK 的 connect() 表示 socket 開啟和 auth packet 已送出，非伺服器授權完成證明。不同 AI 的 JSON-RPC ID 需要隔離，不能把多個 Connector 未經驗證混在同一 request map。
+FrontendMCP [PROTOCOL.md](https://github.com/failip/frontendmcp/blob/788d108f98279e389bb978cea467d5f70c32d7a6/PROTOCOL.md) 的 Relay 只有 JSON-RPC body 與 request correlation，未轉送完整 HTTP MCP headers。Yoga2 較新版 MCP 協定需要 protocolVersion、Mcp-Method、Mcp-Name 等 headers；正式 adapter 應驗證並支援相容舊版 initialize 或正確保留新版 metadata，不能宣稱透明轉送任何版本。頁面在換課時重載，必須先定義穩定裝置 ID 與短期會話憑證、連線 teardown、重新連線 backoff、重覆請求防護及逾時未知結果。上游 SDK 的 connect() 表示 socket 開啟和 auth packet 已送出，非伺服器授權完成證明；本專案 Client 會等待 Relay 明確授權回覆。不同 AI 的 JSON-RPC ID 需要隔離，不能把多個 Connector 未經驗證混在同一 request map。
 
 ### 免費？授權與 hosting 成本
 
@@ -91,9 +132,9 @@ FrontendMCP [PROTOCOL.md](https://github.com/failip/frontendmcp/blob/788d108f982
 
 原始碼審查基準：同一 commit 的 [frontendmcp-server.ts](https://github.com/failip/frontendmcp/blob/788d108f98279e389bb978cea467d5f70c32d7a6/src/frontendmcp-server.ts)、[frontendmcp-transport.ts](https://github.com/failip/frontendmcp/blob/788d108f98279e389bb978cea467d5f70c32d7a6/src/frontendmcp-transport.ts)、[TypeScript Relay](https://github.com/failip/frontendmcp/blob/788d108f98279e389bb978cea467d5f70c32d7a6/server/ts/index.ts) 與 [Rust Relay](https://github.com/failip/frontendmcp/blob/788d108f98279e389bb978cea467d5f70c32d7a6/server/rust/src/main.rs)。
 
-- SDK 預設授權 token 為空；UUID 不可當作授權。要求登入或配對、非空憑證、有效期、撤銷、不同裝置與 Connector 隔離。TLS/WSS 必須驗證憑證。
+- 上游 FrontendMCP SDK 預設授權 token 為空；本專案拒絕空 token，UUID 不可當作授權。要求登入或配對、非空憑證、有效期、撤銷、不同裝置與 Connector 隔離。TLS/WSS 必須驗證憑證。
 - 兩個 reference Relay 的 DELETE session 處理未套用與 POST/GET 相同的 Bearer 驗證；WebSocket session 登記也需確認裝置身份。這是正式部署的阻擋項，不使用未修正的 server 承載任何真實 Yoga2 資料。託管版是否使用相同實作未驗證。
-- Relay 預設是簡單 Bearer token 驗證，沒有已確認符合 MCP OAuth 2.1 探索、登入、resource audience、短期 access token 和使用者配對功能的完整流程。需補上這一層。避免將 token 放 URL/query、網頁 log 或工具內容。
+- 上游 reference Relay 預設是簡單 Bearer token 驗證，沒有已確認符合 MCP OAuth 2.1 探索、登入、resource audience、短期 access token 和使用者配對功能的完整流程。需補上這一層。避免將 token 放 URL/query、網頁 log 或工具內容。
 - 不啟用上游 FunctionBridge 的任意 JS 執行，也不啟用 reference TypeScript server 中的 `/anthropic`、`/gemini` 等模型端點。只保留 MCP/WS 資料轉送。
 - Relay 可能讀到工具參數及結果。正式環境需開發者可控的託管與資料保留規則，不記錄個人資料或 token；相機、麥克風、對話、可間接呼叫其他工具的指令預設不開，先驗證唯讀 `get_state`。
 - 小規模測試可在 localhost 模擬，不把實際 Yoga2 私人資料送到公共 Relay。須透過真實 MCP Connector、每個平台與實機驗證後才能標為支援。
