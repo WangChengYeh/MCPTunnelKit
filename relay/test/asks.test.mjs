@@ -103,3 +103,10 @@ test('what docs/PROTOCOL.md gives to who writes this in another language', async
   const rows = [...doc.split('## 5.')[1].split('## 6.')[0].matchAll(/^\| `([^`]+)` \| (.*) \|$/gm)]; assert.equal(rows.length, 5);
   for (const [, words, then] of rows) { const right = /^網址 `([^`]+)`，配對碼 `([^`]+)`$/.exec(then); if (right) { const got = readInvitation(words); assert.deepEqual([got.origin, got.code], right.slice(1)); } else assert.throws(() => readInvitation(words), words); }
 });
+
+test('a newer relay over an older one: the pairing and the logins of before are good, and the phone can be asked from then on', async () => {
+  const relay = await own.start({ rules: QUICK }), old = await device(relay), claude = await ai(relay).login((await old.client.code()).code); old.client.off(); await until(() => !relay.relay.list()[0].here);
+  for (const kept of Object.values(JSON.parse(readFileSync(relay.path, 'utf8')).devices)) assert.ok(!kept.asks); // as 0.3.0 left it: it knew nothing of asking
+  await relay.again(); const one = await phone(relay, { key: old.kept.key }); assert.equal((await claude.tool()).wrong, false);
+  const gpt = ai(relay, CHATGPT), rung = await gpt.ring(), it = await one.first(); assert.equal(it.ai, 'ChatGPT'); assert.equal(await one.client.allow(it.id, rung.number), 'yes'); await gpt.came((await looks(gpt, rung.wait)).to); await until(() => one.client.state().ais.length === 2); one.client.off(); await relay.stop();
+});

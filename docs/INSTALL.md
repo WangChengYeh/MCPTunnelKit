@@ -83,6 +83,10 @@ App 裡沒有「掃 QR code」的話，是比較舊的版本：把設定頁上�
 
 App 要留在畫面上，AI 才連得到。電腦睡著或關機時也連不到。
 
+## 換新版
+
+下載新的那一個，照第 2 步打開一次就好。網址、配對過的手機和登入過的 AI 都會留著，不用再掃一次。版本寫在下載的檔名裡。
+
 ## 移除
 
 打開設定頁，最下面按「從這台電腦移除」，再按「移除」。程式、設定、登入和自動啟動都會一起刪掉。
@@ -186,6 +190,10 @@ If you did not start the sign-in, tap “This wasn’t me”.
 If the sign-in page says that the connector’s address is wrong, the AI still has an old address: remove that connector and click “Add to Claude” again.
 
 The app has to stay on the screen for the AI to reach it. It cannot be reached while the computer sleeps or is off.
+
+## Get a newer version
+
+Download the new one and open it once, as in step 2. The address, the phones you paired and the AIs that signed in all stay, so there is nothing to scan again. The version is in the name of the download.
 
 ## Remove it
 
