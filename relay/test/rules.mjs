@@ -98,7 +98,7 @@ export const rules = (kind, more = () => {}) => describe(kind.name, { concurrenc
     assert.equal((await page({ ...CLAUDE, client_id: 'chatgpt' })).status, 400);
     const plain = await page(CLAUDE, { code_challenge_method: 'plain' }); assert.equal(plain.status, 302); assert.match(plain.headers.get('location'), /^https:\/\/claude\.ai\/api\/mcp\/auth_callback\?error=invalid_request/);
     const good = await page(CLAUDE, { state: '"><script>x' }), html = await good.text();
-    assert.equal(good.status, 200); assert.ok(!html.includes('<script>')); assert.ok(html.includes('Made-up &#60;App&#62;'));
+    assert.equal(good.status, 200); assert.ok(!html.includes('<script>')); assert.ok(html.includes('Made-up &#60;App&#62;')); assert.ok(html.includes('登入後會回到：<b>claude.ai</b>'));
     assert.match(good.headers.get('content-security-policy'), /default-src 'none'.*form-action 'self' https:\/\/claude\.ai;.*frame-ancestors 'none'/);
   });
 

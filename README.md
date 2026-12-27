@@ -35,6 +35,8 @@ Claude / ChatGPT / Codex  ──https /mcp──▶  relay  ◀──WebSocket�
 | `docs/PROTOCOL.md` | 要用 Swift、Kotlin 自己寫那一端的人看這份 |
 | `docs/SAFETY.md` | 網址是別人給的會怎樣，兩家商店怎麼規定 |
 | `relay/products/` | 每個 App 的名字和同意畫面的字 |
+| `experiments/in-app/` | 實驗：relay 放進手機 App 裡。結論是不放進產品，原因寫在裡面 |
+| `docs/YOGA_3D_CITY.md` | Yoga 3D City 那一邊要接的 |
 | `relay-oauth/` | 原本的 Python 版，Yoga 3D City 的主機還在用同一份。新的功能不加在這裡 |
 
 一個 relay 服務一個 App（很多支手機）；另一個 App 就再放一個。要一個主機服務很多個 App，`relay-oauth/` 有登記表的做法。

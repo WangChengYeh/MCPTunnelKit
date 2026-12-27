@@ -198,7 +198,9 @@ export class Device {
   /** The app's own word on what it can do, and only that: never a refusal. */
   async remember(what, body) {
     if (typeof body !== 'string' || body.length > 1 << 20) return false;
-    try { if (!(JSON.parse(body).result instanceof Object)) return false; } catch { return false; }
+    let said; try { said = JSON.parse(body); } catch { return false; }
+    if (said?.error?.code === -32601) return true; // it has no such thing, and need not be asked again
+    if (!(said?.result instanceof Object)) return false;
     if (this.kept.setup[what] !== body) { this.kept.setup[what] = body; await this.save(this.kept); }
     return true;
   }
@@ -467,7 +469,7 @@ function login(q, home, resource, answer, complaint = '') {
   const back = new URL(q.redirect_uri), to = /^https?:$/.test(back.protocol) ? back.origin : back.protocol;
   const keep = ['client_id', 'redirect_uri', 'response_type', 'code_challenge', 'code_challenge_method', 'state', 'resource', 'scope'].filter((k) => k in q).map((k) => `<input type="hidden" name="${k}" value="${safe(q[k])}">`).join('');
   const own = who.local ? `<p><b>請確認你剛在這台電腦啟動 ${safe(who.name)} 登入。</b>名字是那個程式自己說的，這裡沒辦法驗證。別人傳來的連結，請關掉這一頁。</p>` : '';
-  return page(complaint ? 403 : 200, `讓 ${safe(who.name)} 操作你的 ${app}？`, `${own}<p>同意後，${safe(who.name)} 可以操作這個 App。${safe(home.app.consent)}資料由那家 AI 公司照它自己的規定處理，隨時可以在 App 關掉。</p>
+  return page(complaint ? 403 : 200, `讓 ${safe(who.name)} 操作你的 ${app}？`, `${own}<p>同意後，${safe(who.name)} 可以操作這個 App。${safe(home.app.consent)}資料由那家 AI 公司照它自己的規定處理，隨時可以在 App 關掉。</p><p>登入後會回到：<b>${safe(back.host)}</b></p>
 <p>在 App 的 MCP 連線設定按「登入碼」，把看到的字輸入這裡。看不到「登入碼」，就是 App 還沒連上這個網址。</p>${complaint ? `<p class="wrong" role="alert">${complaint}</p>` : ''}
 <form method="post" action="${safe(home.origin)}/oauth/authorize">${keep}<input name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" required autofocus aria-label="登入碼"><button>同意，讓 ${safe(who.name)} 操作</button></form><p><b>登入碼只給你自己開始的登入。</b>不是你要登入的，或有人叫你把登入碼給他，關掉這一頁就好。</p>`, to);
 }

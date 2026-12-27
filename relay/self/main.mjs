@@ -19,6 +19,7 @@ const RELAY = Number(option('port') ?? product.ports[0]), PAGE = Number(option('
 
 /** An address that may be the relay's: https, a name and nothing else. */
 export function address(value) {
+  if (process.env.MCP_RELAY_TEST && /^http:\/\/127\.0\.0\.1:\d+$/.test(value)) return value; // a simulator on this computer
   try {
     const url = new URL(String(value).trim());
     return url.protocol === 'https:' && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash && url.hostname.includes('.') ? url.origin : null;
