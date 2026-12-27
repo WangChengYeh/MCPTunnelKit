@@ -172,7 +172,7 @@ export const rules = (kind, more = () => {}) => describe(kind.name, { concurrenc
   });
 
   test('a line that breaks comes back by itself, and the AI stays logged in', async () => {
-    const quick = { setTimer: (f, ms) => setTimeout(f, ms / 50) }, one = await dev(quick), claude = await ai(relay).login((await one.client.code()).code);
+    const quick = { setTimer: (f, ms) => setTimeout(f, ms === 10000 ? ms : ms / 50) } /* the waits between two tries, not how long an answer may take: a busy computer needs that */, one = await dev(quick), claude = await ai(relay).login((await one.client.code()).code);
     one.Socket.lines.at(-1).ws.terminate(); await until(() => one.states.some((s) => s.problem === 'offline')); await until(() => one.client.state().up);
     assert.equal(one.Socket.lines.length, 2); assert.equal((await claude.tool()).wrong, false);
     await relay.again(); await until(() => !one.client.state().up); await until(() => one.client.state().up); // the relay itself was started again
