@@ -34,7 +34,7 @@ device   G5hR1Qi_omjS0TPwLENEMtTI0RB3E56nkNt9X0k2vys
 ## 2. 線
 
 - 原生 App：`GET /api/remote/phone`，WebSocket，`Authorization: Bearer <key>`，不要帶 `Origin`。401 是 key 沒有用了，要重新配對，不要一直試。
-- 網頁或 WebView：`/api/remote/web?device=<key 的前半>`，第一句話送 `{ "key": "<整把 key>" }`。
+- 網頁或 WebView：`/api/remote/web?device=<key 的前半>`，第一句話送 `{ "key": "<整把 key>" }`。只有 relay 認得的來源（`webOrigins`）進得來。
 
 WebView 的那種（`/api/remote/web`）要在 10 秒內送出 key。斷線就等 1、2、5、10、30 秒再接；App 回到前景時馬上接。每 25 秒送文字 `ping`，會收到 `pong`；60 秒沒有聲音就當作斷了。離開前景就掛斷。
 

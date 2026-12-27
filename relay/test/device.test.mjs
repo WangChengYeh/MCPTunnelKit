@@ -48,6 +48,11 @@ test('after an update the AI is told of the new list, and of the old one till th
   assert.deepEqual((await a.ask(tokens, 'tools/list')).said.result.tools, ['walk', 'look_at_cat']);
 });
 
+test('what an app does not know is not asked for again and again', async () => {
+  const a = await made(), asked = []; a.line.answers = (v) => { const { method } = JSON.parse(v.body); asked.push(method); return { body: JSON.stringify(method === 'server/discover' ? { jsonrpc: '2.0', id: 0, error: { code: -32601, message: 'no' } } : { jsonrpc: '2.0', id: 0, result: {} }) }; };
+  await a.device.join(a.line); await wait(60); assert.deepEqual(asked, ['initialize', 'tools/list', 'server/discover']);
+});
+
 test("an app that still loads is said in MCP's own words", async () => {
   const a = await made(), tokens = await a.login(); a.line.answers = () => ({ status: 503, body: '{"error":"loading"}' });
   const got = await a.ask(tokens); assert.equal(got.status, 200); assert.equal(got.said.result.isError, true); assert.match(got.said.result.content[0].text, /正在載入/);

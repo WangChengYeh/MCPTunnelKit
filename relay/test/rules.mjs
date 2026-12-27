@@ -98,7 +98,7 @@ export const rules = (kind, more = () => {}) => describe(kind.name, { concurrenc
     assert.equal((await page({ ...CLAUDE, client_id: 'chatgpt' })).status, 400);
     const plain = await page(CLAUDE, { code_challenge_method: 'plain' }); assert.equal(plain.status, 302); assert.match(plain.headers.get('location'), /^https:\/\/claude\.ai\/api\/mcp\/auth_callback\?error=invalid_request/);
     const good = await page(CLAUDE, { state: '"><script>x' }), html = await good.text();
-    assert.equal(good.status, 200); assert.ok(!html.includes('<script>')); assert.ok(html.includes('Made-up &#60;App&#62;'));
+    assert.equal(good.status, 200); assert.ok(!html.includes('<script>')); assert.ok(html.includes('Made-up &#60;App&#62;')); assert.ok(html.includes('登入後會回到：<b>claude.ai</b>'));
     assert.match(good.headers.get('content-security-policy'), /default-src 'none'.*form-action 'self' https:\/\/claude\.ai;.*frame-ancestors 'none'/);
   });
 
@@ -125,7 +125,7 @@ export const rules = (kind, more = () => {}) => describe(kind.name, { concurrenc
     const one = await dev(), claude = await ai(relay).login((await one.client.code()).code), gpt = await ai(relay, CHATGPT).login((await one.client.code()).code);
     assert.deepEqual((await one.client.drop('Claude')).ais, ['ChatGPT']);
     assert.equal((await claude.rpc('tools/list')).status, 401); assert.equal((await claude.again()).status, 400); assert.equal((await gpt.tool()).wrong, false);
-    const key = one.kept.key; await one.client.forget(); assert.equal(one.kept.key, null);
+    const key = one.kept.key; await one.client.forget(); assert.equal(one.kept.key, null); await until(() => !one.client.state().on); assert.equal(one.client.state().problem, null);
     await until(async () => (await gpt.rpc('tools/list')).status === 401); await assert.rejects(dev({ key }));
   });
 
@@ -141,6 +141,21 @@ export const rules = (kind, more = () => {}) => describe(kind.name, { concurrenc
     const list = await claude.rpc('tools/list'); assert.equal(list.status, 200); assert.equal(list.said.result.tools[0].name, 'get_state'); // the app's last words, while it is away
     assert.equal((await claude.rpc('initialize', { protocolVersion: '2025-06-18' })).said.result.protocolVersion, '2025-06-18');
     const other = await claude.rpc('prompts/list'); assert.equal(other.status, 503); assert.ok(other.headers.get('retry-after'));
+  });
+
+  test('an app that never answers keeps no place for ever', async () => {
+    let stuck = true; const one = await dev({ setTimer: (f, ms) => setTimeout(f, ms === 10000 || ms === 25000 ? ms : Math.min(ms, 300)), tool: (rpc, ok) => (stuck ? new Promise(() => {}) : ok({ content: [{ type: 'text', text: 'done' }] })) }), claude = await ai(relay).login((await one.client.code()).code);
+    await Promise.all(Array.from({ length: 8 }, () => claude.tool())); stuck = false; assert.equal((await claude.tool()).words, 'done');
+  });
+
+  test('a key that could not be saved is not used', async () => {
+    let full = false, saved = null; const one = await dev({ keep: async (k) => { if (full) throw new Error('storage'); saved = k; } }); full = true; const before = saved;
+    await assert.rejects(one.client.newKey()); full = false; await until(() => one.client.state().up, 8000); one.client.off(); assert.equal(saved, before); const again = await dev({ key: before }); assert.ok(again.client.state().up);
+  });
+
+  test('a new key that is still being saved as the line goes', async () => {
+    let slow = 0; const one = await dev({ keep: async () => { await wait(slow); } }); slow = 100; const asked = one.client.newKey().catch(() => {}); await wait(50); const were = one.Socket.lines.length; one.Socket.lines.at(-1).ws.terminate(); await asked;
+    await until(() => one.Socket.lines.length > were && one.client.state().up); const claude = await ai(relay).login((await one.client.code()).code); assert.equal((await claude.tool()).wrong, false);
   });
 
   test('a line that breaks comes back by itself, and the AI stays logged in', async () => {

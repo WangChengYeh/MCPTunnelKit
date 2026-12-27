@@ -76,6 +76,50 @@ func phase(t *testing.T, c *Client, want string) state {
 	return state{}
 }
 
+type stuckApp struct {
+	madeUpApp
+	busy chan struct{}
+	end  chan struct{}
+}
+
+func (a *stuckApp) Handle(request string) (string, error) {
+	if strings.Contains(request, "tools/call") {
+		close(a.busy)
+		<-a.end
+	}
+	return a.madeUpApp.Handle(request)
+}
+
+// The person stops while the app is still at work on a tool, or its page fell asleep: it stops at once, and can be turned on again.
+func TestStopWhileTheAppIsAtWork(t *testing.T) {
+	cloud := mocktunnelservice.NewMockTunnelService(
+		mocktunnelservice.WithAPIKey(madeUpKey), mocktunnelservice.WithTunnelID(madeUpTunnel), mocktunnelservice.WithInitializationPhaseCommandsWithoutSessionHeaders(), mocktunnelservice.WithAllowPendingCommands(),
+		mocktunnelservice.WithCommandResponses(call("slow", "get_state", func(testing.TB, string) {})),
+	)
+	cloud.Start(t)
+	app, c := &stuckApp{busy: make(chan struct{}), end: make(chan struct{})}, NewClient()
+	defer close(app.end)
+	cfg, err := parseConfig(madeUpTunnel, madeUpKey, "", callbackEndpoint, "", `["get_state"]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.handler, cfg.controlPlane = app, cloud.BaseURL().String()
+	if err := c.start(cfg); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-app.busy:
+	case <-time.After(15 * time.Second):
+		t.Fatal("never asked")
+	}
+	began := time.Now()
+	c.Stop()
+	phase(t, c, "stopped")
+	if time.Since(began) > 5*time.Second {
+		t.Fatalf("took %v", time.Since(began))
+	}
+}
+
 // The whole way with OpenAI's own runtime, against a control plane on this computer: asked from the cloud, answered by the app, and a tool that the
 // person did not allow never reaches it.
 func TestWholeWayThroughTheOfficialRuntime(t *testing.T) {

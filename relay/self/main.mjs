@@ -19,6 +19,7 @@ const RELAY = Number(option('port') ?? product.ports[0]), PAGE = Number(option('
 
 /** An address that may be the relay's: https, a name and nothing else. */
 export function address(value) {
+  if (process.env.MCP_RELAY_TEST && /^http:\/\/127\.0\.0\.1:\d+$/.test(value)) return value; // a simulator on this computer
   try {
     const url = new URL(String(value).trim());
     return url.protocol === 'https:' && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash && url.hostname.includes('.') ? url.origin : null;
@@ -72,8 +73,11 @@ async function run() {
   mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
   writeFileSync(join(FOLDER, 'page.json'), JSON.stringify({ url: page.url, pid: process.pid }), { mode: 0o600 });
   console.log(`ready page ${new URL(page.url).host}`);
-  for (let wait = 5; kept.way && !now.relay; wait = Math.min(wait * 2, 300)) { // at login the network may not be there yet
-    try { await turn.catch(() => {}); if (!now.relay) await connect(kept.way); } catch { await new Promise((r) => setTimeout(r, wait * 1000)); }
+  if (process.stdout.isTTY) console.log(`設定頁（只有這台電腦打得開）：${page.url}`); // it holds the page's secret: to the person, not to a log
+  for (let wait = 5; ;) { // at login the network may not be there yet, and it may go while somebody changes the address
+    await turn.catch(() => {});
+    if (kept.way && !now.relay) { try { await connect(kept.way); wait = 5; } catch { wait = Math.min(wait * 2, 300); } }
+    await new Promise((r) => setTimeout(r, wait * 1000));
   }
 }
 

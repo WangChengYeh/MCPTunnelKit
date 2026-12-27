@@ -9,4 +9,6 @@ const out = join(ROOT, 'build/cloudflare'), enrol = option('enrol', 'closed'); i
 Object.assign(base, { $schema: undefined, name: `${product.id.split('.').slice(-2).join('-')}`.toLowerCase(), main: relative(out, join(ROOT, 'cloudflare/worker.mjs')) });
 Object.assign(base.vars, { APP_NAME: product.app.name, APP_CONSENT: product.app.consent, WEB_ORIGINS: product.webOrigins.join(','), ENROL: enrol, ORIGIN: option('origin', '') });
 mkdirSync(out, { recursive: true }); writeFileSync(join(out, 'wrangler.json'), JSON.stringify(base, null, 2));
-console.log(`npx wrangler@4 deploy -c ${relative(process.cwd(), join(out, 'wrangler.json'))}`);
+const at = relative(process.cwd(), join(out, 'wrangler.json'));
+console.log(`npx wrangler@4 deploy -c ${at}`);
+if (enrol === 'closed') console.log(`npx wrangler@4 secret put INVITE -c ${at}`);
