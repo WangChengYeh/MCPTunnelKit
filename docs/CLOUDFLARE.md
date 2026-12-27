@@ -6,40 +6,40 @@
 
 | | 做什麼 | 誰 |
 |---|---|---|
-| 1 | 收 Cloudflare 的信，按裡面的確認連結 | ChengYeh |
-| 2 | 在 Cloudflare 的「Workers & Pages」把帳戶的網址名字設成 `yoga3dcity`，被用掉就 `yoga-3d-city`。這個名字會寫進 App，之後不要改 | 做之前告訴 ChengYeh |
-| 3 | 在 Mac 上 `npx wrangler@4 login`，瀏覽器會問要不要讓 Wrangler 使用這個帳戶 | 指令是 agent，按 Allow 的是 ChengYeh |
+| 1 | 收 Cloudflare 的信，按裡面的確認連結。用 Google 註冊的不用 | ChengYeh |
+| 2 | 在 Cloudflare 的「Workers & Pages」把帳戶的網址名字設成 `yoga3dcity`，被用掉就 `yoga-3d-city`。Cloudflare 自己給的名字是從 email 來的，不要用。這個名字會寫進 App，之後不要改 | **要先問**，跟第 4 步一起問 |
+| 3 | 在 Mac 上登入 Wrangler（下面的指令，只要三種權限）。它會給一個代碼和 Cloudflare 的頁面，5 分鐘內要按同意，所以等 ChengYeh 在電腦前再跑 | 指令是 agent，按同意的是 ChengYeh |
 | 4 | 先放一個關著的：只有帶邀請碼的 App 拿得到 key | **要先問**：網址從這時起公開 |
-| 5 | 跑 `check-live.mjs`，全部 `ok` 才往下 | agent |
+| 5 | 檢查全部 `ok` 才往下（`put-up.sh` 放完會自己跑） | agent |
 | 6 | 用假資料，讓真的 Claude 和 ChatGPT 各登入一次、叫三次 | 登入是 ChengYeh |
 | 7 | 把網址寫進 App，跑 [YOGA_3D_CITY.md](YOGA_3D_CITY.md) 的驗收 | agent |
 | 8 | 隱私權頁和兩家商店的表格照新的資料路線改好 | 頁面是 agent，表格和送出是 ChengYeh |
 | 9 | 打開給大家：`--enrol open` 再放一次，再檢查一次 | **要先問** |
 | 10 | 送審。審查的人要連得到，所以從送審起一直開著 | ChengYeh |
 
-第 6 步以前，`4` 的那一個只有自己人能用，不好就 `npx wrangler@4 delete` 拿掉。
+第 6 步以前，`4` 的那一個只有自己人能用，不好就 `npx wrangler delete -c build/cloudflare/wrangler.json` 拿掉。
 
 ## 指令
 
 ```sh
 cd relay && npm ci
 
-# 4. 關著的。邀請碼自己產生，只放在這台 Mac
-node scripts/cloud-config.mjs products/yoga-3d-city.json --enrol closed
-npx wrangler@4 deploy -c build/cloudflare/wrangler.json
-openssl rand -hex 24 > ~/.yoga3dcity-invite && chmod 600 ~/.yoga3dcity-invite
-npx wrangler@4 secret put INVITE -c build/cloudflare/wrangler.json < ~/.yoga3dcity-invite
+# 3. 登入，只要看帳戶和改 Workers 的權限
+npx wrangler login --device --scopes account:read user:read workers_scripts:write
 
-# 5. 檢查，全部是假資料，做完會把自己登記的裝置刪掉
-INVITE=$(cat ~/.yoga3dcity-invite) node scripts/check-live.mjs https://relay.yoga3dcity.workers.dev
+# 4 和 5. 放一個關著的，再從外面檢查。邀請碼自己產生，只放在這台 Mac 的 ~/.config/mcp-relay/
+scripts/put-up.sh products/yoga-3d-city.json closed
 
-# 9. 打開給大家
-node scripts/cloud-config.mjs products/yoga-3d-city.json --enrol open
-npx wrangler@4 deploy -c build/cloudflare/wrangler.json
-node scripts/check-live.mjs https://relay.yoga3dcity.workers.dev
+# 9. 打開給大家，再檢查一次
+scripts/put-up.sh products/yoga-3d-city.json open
+
+# 只檢查，不放東西
+INVITE=$(cat ~/.config/mcp-relay/relay.invite) node scripts/check-live.mjs https://relay.yoga3dcity.workers.dev
 ```
 
-放錯了，`npx wrangler@4 rollback` 回到前一版；裝置和登入都還在。
+檢查全部用假資料，做完會把自己登記的裝置刪掉。不用時 `npx wrangler logout` 收回這台 Mac 的權限。
+
+放錯了，`npx wrangler rollback -c build/cloudflare/wrangler.json` 回到前一版；裝置和登入都還在。
 
 ## 會花錢的，都要先問
 
