@@ -1,7 +1,7 @@
 // Tries the packed program on a real computer as a person would: opened, there after login, back after it falls over, opened again, a newer one opened
 // over it, taken away. Leaves nothing behind. Not where somebody already uses it: then it touches nothing.
 //   node scripts/try.mjs path/to/the/program [--product products/yoga-3d-city.json]
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -50,5 +50,9 @@ must(await until(gone), 'removed by its page: nothing left');
 if (os !== 'darwin') { // Windows' own list of apps, a terminal on Linux
   must(open(download) && await until(answers), 'opened once more');
   must(open(installed, 'remove') && await until(gone), 'removed from outside: nothing left');
+}
+if (os === 'win32') { // what a person sees: its small window, and nothing else
+  const shown = spawn(download, ['remove'], { stdio: 'ignore' }), title = () => quiet('powershell.exe', '-NoProfile', '-Command', `(Get-Process -Id ${shown.pid}).MainWindowTitle`).trim();
+  must(await until(() => title() === product.title, 20), 'says so in a window'); shown.kill();
 }
 rmSync(mine, { recursive: true, force: true });

@@ -100,4 +100,4 @@ else if (args[0] === 'remove') told(Promise.resolve(take({ pageUrl })).then(() =
 else if (!args.length) told(here.install({ product, version: about.version, folder: FOLDER, pageUrl }));
 else { console.error('用法 / Usage: [run [--at https://relay.example.com --port 47810 --pair] | remove]'); process.exit(2); }
 
-function told(work) { work.then(() => process.exit(0), (error) => { here.tell(product.title, String(error?.message ?? error)); process.exit(1); }); }
+function told(work) { work.then(() => process.exit(0), async (error) => { await here.tell(product.title, String(error?.message ?? error)); process.exit(1); }); }

@@ -3,7 +3,8 @@ import { execFile, spawn } from 'node:child_process';
 import { basename } from 'node:path';
 import { Said } from './words.mjs';
 
-export const call = (...args) => new Promise((done) => { execFile(args[0], args.slice(1), { windowsHide: true }, (error, out) => done({ ok: !error, out: String(out ?? '') })); });
+/** A last one that is no text says how. */
+export const call = (...args) => new Promise((done) => { const more = typeof args.at(-1) === 'object' ? args.pop() : {}; execFile(args[0], args.slice(1), { windowsHide: true, ...more }, (error, out) => done({ ok: !error, out: String(out ?? '') })); });
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const nameOf = (product) => product.title.toLowerCase().replace(/[^\w.-]+/g, '-');
 /** Goes on by itself after this program has ended. */
