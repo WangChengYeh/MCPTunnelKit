@@ -2,5 +2,6 @@
   "title": "MCP Relay",
   "id": "com.mcptunnelkit.relay",
   "app": { "name": "App", "consent": "也拿得到這個 App 允許給 AI 的資料。" },
-  "webOrigins": []
+  "webOrigins": [],
+  "ports": [47810, 47811]
 }

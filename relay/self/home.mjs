@@ -3,7 +3,7 @@ import http from 'node:http';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { WebSocketServer } from 'ws';
-import { Counts, Device, Pairing, RULES, handle, placeOf } from '../core.mjs';
+import { Counts, Device, Pairing, RULES, handle, placeOf, placesOf } from '../core.mjs';
 
 /** One JSON file, written whole, one write after another. */
 export async function openFile(path) {
@@ -26,8 +26,11 @@ export function visitor(headers, peer) {
 }
 
 export function createRelay({ origin, app, file, webOrigins = [], rules = RULES, limits, enrol = 'pair', invite, changed = () => {} }) {
-  const kept = file.value, devices = new Map(), codes = new Map(), counts = new Counts(limits), lines = new Set(), most = { strangers: 0 };
-  kept.devices ??= {};
+  const kept = file.value, devices = new Map(), codes = new Map(), counts = new Counts(limits), lines = new Set(), strangers = [];
+  const tidy = () => {
+    if (kept.origin !== origin) Object.assign(kept, { origin, devices: {} }); // another address: every key and login was for the one before
+    for (const [id, { used }] of Object.entries(kept.devices)) if (used + rules.keyLasts < Date.now()) delete kept.devices[id];
+  };
   const pairing = new Pairing({ origin, rules });
   const save = async () => { await file.save(kept); changed(); };
   const device = (id) => {
@@ -67,19 +70,24 @@ export function createRelay({ origin, app, file, webOrigins = [], rules = RULES,
     try {
       const answer = await handle(asRequest(req), { ...home, place: place(req), line: (id, hello) => { take = { id, hello }; return new Response(null, { status: 204 }); } });
       if (!take) return no(answer.status, await answer.text());
-      if (take.hello && most.strangers >= 64) return no(503, '{"error":"too many"}');
-      sockets.handleUpgrade(req, socket, head, (ws) => stay(ws, take.id, !take.hello));
+      const from = placesOf(place(req)).at(-1) ?? '';
+      if (take.hello && (strangers.length >= 256 || (from && strangers.filter((x) => x === from).length >= rules.strangers))) return no(503, '{"error":"too many"}');
+      sockets.handleUpgrade(req, socket, head, (ws) => {
+        ws.on('error', () => ws.terminate());
+        if (kept.devices[take.id]) return stay(ws, take.id, !take.hello, from);
+        ws.send('{"refused":"key"}'); ws.close(1000); // nobody waits for the key of a device that is not there
+      });
     } catch { no(500, '{"error":"relay"}'); }
   });
 
-  function stay(ws, id, known) {
+  function stay(ws, id, known, from) {
     const line = { send: (value) => ws.send(JSON.stringify(value)), close: () => ws.close(1000) };
     let quiet, hello; const its = () => device(id);
     const heard = () => { clearTimeout(quiet); quiet = setTimeout(() => ws.terminate(), rules.quiet); quiet.unref?.(); };
     const join = () => { known = true; heard(); its().join(line).catch(() => ws.terminate()); changed(); };
     lines.add(ws);
-    if (!known) { most.strangers++; hello = setTimeout(() => ws.terminate(), rules.hello); }
-    const met = () => { if (hello) { clearTimeout(hello); hello = null; most.strangers--; } };
+    if (!known) { strangers.push(from); hello = setTimeout(() => ws.terminate(), rules.hello); }
+    const met = () => { if (hello) { clearTimeout(hello); hello = null; strangers.splice(strangers.indexOf(from), 1); } };
     let turn = Promise.resolve(); // one after another, as they came
     ws.on('message', (data) => { turn = turn.then(async () => {
       const said = String(data);
@@ -94,12 +102,11 @@ export function createRelay({ origin, app, file, webOrigins = [], rules = RULES,
     }).catch(() => ws.terminate()); });
     ws.on('ping', () => known && heard());
     ws.on('close', () => { met(); clearTimeout(quiet); lines.delete(ws); if (known) { its().gone(line); changed(); } });
-    ws.on('error', () => ws.terminate());
     if (known) join();
   }
 
   return { server, home, pairing, device,
     list: () => Object.entries(kept.devices).map(([id, value]) => ({ id, name: value.name, here: Boolean(devices.get(id)?.line), used: value.used, ais: device(id).ais() })),
-    listen: (port = 0) => new Promise((done, fail) => { server.once('error', fail); server.listen(port, '127.0.0.1', () => { server.off('error', fail); done(server.address().port); }); }),
+    listen: (port = 0) => new Promise((done, fail) => { server.once('error', fail); server.listen(port, '127.0.0.1', () => { server.off('error', fail); tidy(); done(server.address().port); }); }),
     close: () => new Promise((done) => { for (const ws of lines) ws.terminate(); server.close(done); server.closeAllConnections?.(); }) };
 }

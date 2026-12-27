@@ -60,8 +60,35 @@ export const rules = (kind, more = () => {}) => describe(kind.name, { concurrenc
     assert.equal((await claude.again()).status, 200); assert.notEqual(claude.access, was);
     assert.equal((await claude.again(first)).status, 200); // its answer was lost: once more within a minute
     assert.equal((await claude.tool()).wrong, false);
-    const second = claude.refresh; await claude.again();
-    assert.equal((await claude.again(first)).status, 400); assert.equal((await claude.again(second)).status, 200);
+    const many = await Promise.all(Array.from({ length: 5 }, () => claude.token({ grant_type: 'refresh_token', refresh_token: first }))); // several at once, as an AI with several questions does
+    for (const got of many) { assert.equal(got.status, 200); claude.access = (await got.json()).access_token; assert.equal((await claude.tool()).wrong, false); }
+    assert.equal((await claude.again(`${first.split('.')[0]}.${'x'.repeat(43)}`)).status, 400); assert.equal((await claude.tool()).wrong, false); // a guess ends nothing
+  });
+
+  test('a token that is renewed while the app answers: done once, and the answer arrives', async () => {
+    let times = 0; const one = await dev({ tool: async (rpc, ok) => { times++; await wait(200); return ok({ content: [{ type: 'text', text: 'done' }] }); } }), claude = await ai(relay).login((await one.client.code()).code);
+    const asked = claude.tool(); await wait(50); assert.equal((await claude.again()).status, 200); assert.equal((await asked).words, 'done'); assert.equal(times, 1);
+  });
+
+  test('a new key that never arrived does not lose the phone', async () => {
+    const one = await dev(), before = one.kept.key, claude = await ai(relay).login((await one.client.code()).code), id = before.split('.')[0]; one.client.off();
+    const { WebSocket } = await import('ws'), ws = new WebSocket(`ws://127.0.0.1:${relay.port()}/api/remote/phone`, { headers: { host: new URL(ORIGIN).host, authorization: `Bearer ${before}` } }), heard = [];
+    ws.on('message', (d) => heard.push(JSON.parse(String(d)))); await until(() => heard.some((h) => h.state)); ws.send('{"do":"new-key"}'); await until(() => heard.some((h) => h.key)); ws.terminate(); // and it does not say that it has it
+    assert.equal((await claude.rpc('tools/list')).status, 401); const again = await dev({ key: before }); assert.ok(again.client.state().up); again.client.off();
+    const newer = heard.find((h) => h.key).key; assert.equal(newer.split('.')[0], id); assert.ok((await dev({ key: newer })).client.state().up); await assert.rejects(dev({ key: before })); // used once, the new one is the only one
+  });
+
+  test('a refusal is not remembered as what the app can do', async () => {
+    let allowed = true; const one = await dev({ allow: () => allowed }), claude = await ai(relay).login((await one.client.code()).code); allowed = false;
+    assert.ok((await claude.rpc('tools/list')).said.error); one.client.off(); await wait(50); assert.equal((await claude.rpc('tools/list')).said.result.tools[0].name, 'get_state');
+    assert.equal((await claude.rpc('tools/list', { cursor: '2' })).status, 503);
+  });
+
+  test('a stranger leaves nothing behind', async () => {
+    const stranger = ai(relay), other = 'a'.repeat(22), count = async () => (kind.name === 'self' ? relay.relay.list().length : (await relay.mf.listDurableObjectIds('DeviceHome', 'relay')).length), were = await count();
+    for (const form of [{ grant_type: 'authorization_code', code: `${other}.${'b'.repeat(43)}`, redirect_uri: CLAUDE.redirect_uri, code_verifier: verifier }, { grant_type: 'refresh_token', refresh_token: `${other}.${'b'.repeat(43)}` }]) assert.equal((await stranger.token(form)).status, 400);
+    stranger.access = `${other}.${'b'.repeat(43)}`; assert.equal((await stranger.rpc('tools/list')).status, 401); assert.equal(await count(), were);
+    const Socket = sockets(relay), s = new Socket(`${ORIGIN.replace('https', 'wss')}/api/remote/web?device=${other}`), said = []; s.onmessage = (e) => said.push(e.data); await until(() => said.length); assert.equal(said[0], '{"refused":"key"}'); assert.equal(await count(), were);
   });
 
   test('nobody is led to a place that is not on the list', async () => {

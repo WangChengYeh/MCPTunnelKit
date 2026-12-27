@@ -1,7 +1,7 @@
 // One device by a clock that the test sets: what ends when, and what an AI hears while an app is updated.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Counts, Device, Pairing, RULES, digest, hmac, whoIs } from '../core.mjs';
+import { Counts, Device, Pairing, RULES, digest, hmac, placeOf, whoIs } from '../core.mjs';
 import { challenge, verifier, wait } from './relays.mjs';
 
 const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -31,7 +31,7 @@ test('an old refresh token: once more within a minute, later it ends the login',
   a.at.now += RULES.grace - 1; assert.equal((await a.again(first.refresh_token))[0], 200);
   const other = await a.login(), newer = (await a.again(other.refresh_token))[1]; a.at.now += RULES.grace;
   assert.equal((await a.again(other.refresh_token, { client_id: 'chatgpt' }))[0], 400); assert.ok(await a.ask(newer, 'x', null)); // another client changes nothing
-  assert.equal((await a.again(other.refresh_token))[0], 400); assert.equal(await a.ask(newer), null); assert.equal((await a.again(newer.refresh_token))[0], 400);
+  assert.equal((await a.again(second.refresh_token))[0], 200); assert.equal((await a.again(other.refresh_token))[0], 400); assert.equal(await a.ask(newer), null); assert.equal((await a.again(newer.refresh_token))[0], 400);
   for (const t of [first, second, other, newer]) for (const x of [t.access_token, t.refresh_token]) assert.ok(!a.at.kept.includes(x.split('.')[1]));
 });
 
@@ -80,10 +80,12 @@ test('counts: one place has its own, a place that cannot be told has none', () =
   let now = 0; const counts = new Counts({ login: [2, 5] }, () => now);
   assert.deepEqual([1, 2, 3].map(() => counts.often('login', 'a')), [false, false, true]); assert.equal(counts.often('login', 'b'), false); assert.deepEqual([1, 2, 3].map(() => counts.often('login', '')), [false, false, true]);
   now += HOUR; assert.equal(counts.often('login', 'a'), false);
+  const wide = new Counts({ login: [2, 1000] }); let went = 0; for (let i = 0; i < 100; i++) went += !wide.often('login', placeOf(`2001:db8:1:${i}::1`)); assert.equal(went, 10); assert.equal(wide.often('login', placeOf('2001:db8:2::1')), false); // one customer with many networks
 });
 
 test('a program on the same computer: that computer only', () => {
   assert.equal(whoIs('local-codex', 'http://127.0.0.1:65535/callback/abcdefgh1234').name, 'Codex');
+  assert.equal(whoIs('https://claude.ai/oauth/claude-code-client-metadata', 'http://localhost:1/callback').name, 'Claude Code'); assert.equal(whoIs('https://evil.app/x.json', 'http://localhost:1/callback').name, '這台電腦上的程式'); assert.equal(whoIs('https://evil.app/x.json', 'https://claude.ai/api/mcp/auth_callback'), null);
   for (const uri of ['http://127.0.0.2:1/x', 'http://127.0.0.1.example.org:1/x', 'http://127.0.0.1@evil.app/', 'http://192.168.0.1/x', 'http://127.0.0.1:0/x', 'http://127.0.0.1:65536/x', 'http://127.0.0.1:1/x?a=b', 'http://127.0.0.1:1/x#y', 'http://127.0.0.1:1/x/..', 'https://localhost.evil.app/'])
     assert.equal(whoIs('local-codex', uri), null, uri);
 });

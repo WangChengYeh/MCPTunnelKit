@@ -28,6 +28,14 @@ test('with an address of its own: paired, used, started again, still paired', as
   one.client.off(); await it.stop(); await rm(folder, { recursive: true });
 });
 
+test('its port is taken: it says so, and goes on once it is free', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'program-')), taken = http.createServer(); await new Promise((r) => taken.listen(PORT, '127.0.0.1', r));
+  const other = http.createServer(); await new Promise((r) => other.listen(PAGE, '127.0.0.1', r)); const it = await run(folder); // the page's too: it takes another
+  const { url } = JSON.parse(readFileSync(join(folder, 'page.json'))), say = async (wish) => (await fetch(new URL('/do', url), { method: 'POST', headers: { 'x-pass': url.split('#')[1] }, body: JSON.stringify(wish) })).json(); assert.notEqual(new URL(url).port, String(PAGE));
+  const busy = await say({ do: 'own', at: ORIGIN }); assert.match(busy.wrong, /被別的程式用掉了/); assert.equal(busy.on, false);
+  await new Promise((r) => { taken.close(r); taken.closeAllConnections(); }); assert.equal((await say({ do: 'own', at: ORIGIN })).on, true); other.close(); await it.stop(); await rm(folder, { recursive: true });
+});
+
 test('its page: only for who opened it, and never through the tunnel', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'program-')), it = await run(folder), { url } = JSON.parse(readFileSync(join(folder, 'page.json'))), pass = url.split('#')[1], say = async (wish) => JSON.parse((await page('/do', { pass, body: JSON.stringify(wish) })).text);
   if (process.platform !== 'win32') assert.equal(statSync(join(folder, 'page.json')).mode & 0o777, 0o600);

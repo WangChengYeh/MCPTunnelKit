@@ -44,6 +44,20 @@ test('a bad address: it learns nothing and gets nothing', async () => {
   assert.ok(seen.every((b) => !b.includes(code))); await relay.stop();
 });
 
+test('strangers do not use up the pairing, nor the lines, of an owner', async () => {
+  const relay = await own.start({ enrol: 'pair', limits: { pair: [3, 1000] } }), post = (ask) => ask('/api/remote/pair/hello', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nonce: 'a'.repeat(43) }) });
+  const stranger = asker(relay, { place: '198.51.100.1' }); for (let i = 0; i < 20; i++) assert.equal((await post(stranger)).status, 409); // no code is shown: nothing is counted
+  const code = relay.relay.pairing.start(); for (let i = 0; i < 3; i++) assert.equal((await post(stranger)).status, 200); assert.equal((await post(stranger)).status, 429);
+  const { it, kept } = client(asker(relay)); await it.pair(code);
+  const Socket = sockets(relay), id = kept.key.split('.')[0], quiet = Array.from({ length: 40 }, () => new Socket(`wss://relay.made-up.app/api/remote/web?device=${id}`)); await new Promise((r) => setTimeout(r, 100));
+  assert.ok(quiet.filter((s) => s.ws.readyState === 1).length <= 4); await relay.stop();
+});
+
+test('another address: the keys and logins of the one before are gone', async () => {
+  const { createRelay } = await import('../self/home.mjs'), file = { value: {}, save: async () => {} }, at = async (origin) => { const relay = createRelay({ origin, app: { name: 'x', consent: 'x' }, file, enrol: 'open' }); await relay.listen(); await relay.close(); return relay; };
+  const one = await at('https://a.app'); await one.device('d'.repeat(22)).start('phone'); assert.equal((await at('https://a.app')).list().length, 1); assert.equal((await at('https://b.app')).list().length, 0);
+});
+
 test('a key goes to its own relay only', async () => {
   const relay = await own.start(), one = await device(relay); one.client.off();
   assert.throws(() => createRelayClient({ at: 'http://relay.app', key: one.kept.key, keep() {}, authorized() {}, authorizeRequest() {}, dispatcher() {} }));

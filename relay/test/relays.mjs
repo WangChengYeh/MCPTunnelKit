@@ -52,7 +52,7 @@ export function sockets(relay) {
   return Object.assign(class {
     constructor(url) {
       const at = new URL(url); if (at.origin.replace('wss', 'https') !== ORIGIN) throw new Error('called elsewhere');
-      const ws = this.ws = new WebSocket(`ws://127.0.0.1:${relay.port()}${at.pathname}${at.search}`, { headers: { host: at.host, origin: PAGE } });
+      const ws = this.ws = new WebSocket(`ws://127.0.0.1:${relay.port()}${at.pathname}${at.search}`, { headers: { host: at.host, origin: PAGE, 'x-forwarded-for': '203.0.113.7', 'cf-connecting-ip': '203.0.113.7' } });
       lines.push(this);
       ws.on('open', () => this.onopen?.()); ws.on('error', () => this.onerror?.()); ws.on('close', () => this.onclose?.()); ws.on('message', (d) => this.onmessage?.({ data: String(d) }));
     }

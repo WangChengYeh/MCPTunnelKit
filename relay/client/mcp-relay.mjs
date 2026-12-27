@@ -89,7 +89,7 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
     if (said.refused === 'moved') return off('moved'); // another copy of the app has the line: taking it back would never end
     if (said.refused) { await store(null); return off('key'); }
     if (typeof said.id === 'string') return answer(said, mine);
-    if (KEY.test(said.key ?? '') && wish?.kind === 'new-key') await store(said.key);
+    if (KEY.test(said.key ?? '') && said.key.split('.')[0] === key?.split('.')[0]) { await store(said.key); send({ do: 'has-key' }, mine); } // kept even if nobody waits any more: the one before ends now
     if (said.state) {
       if (said.state.url !== `${origin}/mcp`) return off('address');
       ais = Array.isArray(said.state.ais) ? said.state.ais.filter((a) => typeof a === 'string') : [];
@@ -177,7 +177,7 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
     newKey: () => ask('new-key', { do: 'new-key' }),
     drop: (ai) => ask('drop', { do: 'drop', ai }),
     /** Everything the relay keeps of this device goes, and the key here too. */
-    async forget() { if (!up) throw new RelayError('offline'); send({ do: 'forget' }); await store(null); on = false; setTimer(() => off(), 200); },
+    async forget() { if (!up) throw new RelayError('offline'); const mine = line; send({ do: 'forget' }); await store(null); on = false; setTimer(() => { if (line === mine) off(); }, 200); },
   });
 }
 

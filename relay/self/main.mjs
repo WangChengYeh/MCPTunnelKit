@@ -3,6 +3,7 @@
 //   run                                the relay itself; the page is at 127.0.0.1 only and never goes through the tunnel
 //   run --at https://…  --port 8080    with an https address of one's own in front, no page needed: the pairing code is printed
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import product from './product.json' with { type: 'json' };
@@ -14,7 +15,7 @@ import { RULES, LIMITS } from '../core.mjs';
 
 const args = process.argv.slice(2).filter((a) => !/main\.mjs$/.test(a)), option = (name) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : args[i + 1]; };
 const FOLDER = process.env.MCP_RELAY_FOLDER ?? (platform() === 'darwin' ? join(homedir(), 'Library/Application Support', product.title) : join(homedir(), '.mcp-relay'));
-const RELAY = Number(option('port') ?? 47810), PAGE = Number(option('page-port') ?? 47811);
+const RELAY = Number(option('port') ?? product.ports[0]), PAGE = Number(option('page-port') ?? product.ports[1]);
 
 /** An address that may be the relay's: https, a name and nothing else. */
 export function address(value) {
@@ -27,32 +28,35 @@ export function address(value) {
 async function run() {
   const settings = await openFile(join(FOLDER, 'settings.json')), file = await openFile(join(FOLDER, 'devices.json'));
   const kept = settings.value, now = { relay: null, tunnel: null, port: 0, wrong: null };
-  const make = async (origin) => {
-    await now.relay?.close();
-    now.relay = createRelay({ origin, app: product.app, webOrigins: [...product.webOrigins, ...(process.env.MCP_RELAY_WEB_ORIGINS?.split(',').filter(Boolean) ?? [])], file,
+  const make = async (origin, port) => {
+    const relay = createRelay({ origin, app: product.app, webOrigins: [...product.webOrigins, ...(process.env.MCP_RELAY_WEB_ORIGINS?.split(',').filter(Boolean) ?? [])], file,
       rules: testing('MCP_RELAY_TEST_RULES', RULES), limits: testing('MCP_RELAY_TEST_LIMITS', LIMITS) });
-    now.port = await now.relay.listen(RELAY);
+    try { now.port = await relay.listen(port); } catch { throw new Error(`127.0.0.1:${port} 被別的程式用掉了，關掉它再試一次`); }
+    now.relay = relay;
   };
-  const connect = async (way) => {
+  const stop = async () => { const { relay, tunnel } = now; now.relay = now.tunnel = null; await tunnel?.close(); await relay?.close(); };
+  let turn = Promise.resolve(); const connect = (way) => (turn = turn.catch(() => {}).then(() => reach(way))); // one after another
+  const reach = async (way) => {
     now.wrong = null;
     try {
       if (way.kind === 'own') {
         const origin = address(way.at);
         if (!origin) throw new Error('網址要是 https:// 開頭，後面只有名字');
-        await now.tunnel?.close(); now.tunnel = null;
-        await make(origin);
+        await stop(); await make(origin, RELAY);
         kept.way = { kind: 'own', at: origin };
       } else {
-        await now.tunnel?.close(); now.tunnel = null;
-        now.tunnel = await connectNgrok({ token: way.token, at: way.at, port: RELAY });
+        await stop();
+        const port = await free(RELAY); // the tunnel's own business, so any will do
+        now.tunnel = await connectNgrok({ token: way.token, at: way.at, port });
         const origin = address(now.tunnel.url);
         if (!origin) throw new Error('ngrok 沒有給網址');
-        await make(origin);
+        await make(origin, port);
         kept.way = { kind: 'ngrok', token: way.token, at: origin };
       }
       await settings.save(kept);
     } catch (error) {
-      if (kept.way && way !== kept.way) await connect(kept.way).catch(() => {}); // what worked before goes on
+      await stop();
+      if (kept.way && way !== kept.way) await reach(kept.way).catch(() => {}); // what worked before goes on
       now.wrong = String(error?.message ?? error).slice(0, 300);
       throw error;
     }
@@ -64,15 +68,16 @@ async function run() {
     console.log(`ready ${now.relay.home.origin} 127.0.0.1:${now.port}`);
     return;
   }
-  const page = await createPage({ product, port: PAGE, folder: FOLDER, now, kept, connect, shown, remove: async () => { await now.tunnel?.close(); await now.relay?.close(); await mac.remove({ product, folder: FOLDER }); } });
+  const page = await createPage({ product, port: PAGE, relayPort: RELAY, now, kept, connect, shown, remove: async () => { await stop(); await mac.remove({ product, folder: FOLDER }); } });
   mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
   writeFileSync(join(FOLDER, 'page.json'), JSON.stringify({ url: page.url, pid: process.pid }), { mode: 0o600 });
-  console.log(`ready page 127.0.0.1:${PAGE}`);
+  console.log(`ready page ${new URL(page.url).host}`);
   for (let wait = 5; kept.way && !now.relay; wait = Math.min(wait * 2, 300)) { // at login the network may not be there yet
-    try { await connect(kept.way); } catch { await new Promise((r) => setTimeout(r, wait * 1000)); }
+    try { await turn.catch(() => {}); if (!now.relay) await connect(kept.way); } catch { await new Promise((r) => setTimeout(r, wait * 1000)); }
   }
 }
 
+const free = (port) => new Promise((done, fail) => { const s = createServer(); s.once('error', () => (port ? free(0).then(done, fail) : fail(new Error('no port')))); s.listen(port, '127.0.0.1', () => { const got = s.address().port; s.close(() => done(got)); }); });
 const shown = (code) => code.match(/.{4}/g).join('-');
 const testing = (name, rules) => (process.env[name] ? { ...rules, ...JSON.parse(process.env[name]) } : rules);
 const pageUrl = () => { try { return JSON.parse(readFileSync(join(FOLDER, 'page.json'), 'utf8')).url; } catch { return null; } };

@@ -1,7 +1,7 @@
 // The relay for everybody, on Cloudflare: the core's home there. One Durable Object a device, one a login code (gone in minutes), one a visitor who tries
 // codes. A device's line sleeps when nobody asks (hibernation), so an app that only waits costs nothing.
 import { DurableObject } from 'cloudflare:workers';
-import { Device, LIMITS, RULES, digest, handle, placeOf } from '../core.mjs';
+import { Device, LIMITS, RULES, WIDER, digest, handle, placeOf, placesOf } from '../core.mjs';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 const UNMET = DAY, UNUSED = RULES.keyLasts; // a device that never called, and one that did not call for so long, is forgotten
@@ -19,7 +19,11 @@ export default {
         return { knows: say('knows'), mcp: say('mcp'), grant: say('grant'), tokens: say('tokens'), start: say('start') };
       },
       take: (code) => one(env.CODE, code).take(),
-      often: async (kind, place) => (place && await one(env.COUNT, `${kind} ${await digest(place)}`).more(kind, 0)) || one(env.COUNT, kind).more(kind, 1),
+      async often(kind, place) {
+        const [each, all] = limits(env)[kind];
+        for (const [i, p] of placesOf(place).entries()) if (await one(env.COUNT, `${kind} ${await digest(p)}`).more(i ? each * WIDER : each)) return true;
+        return one(env.COUNT, kind).more(all);
+      },
       line: (id, hello) => one(env.DEVICE, id).fetch(`https://device/?${new URLSearchParams({ id, url, hello: hello ? '1' : '' })}`, { headers: { upgrade: 'websocket' } }),
     });
   },
@@ -72,10 +76,12 @@ export class DeviceHome extends DurableObject {
 
   async fetch(request) {
     const q = Object.fromEntries(new URL(request.url).searchParams), device = await this.its(q.id, q.url);
+    device.url = q.url; // the address the device itself came by
     if (q.hello && this.ctx.getWebSockets('stranger').filter((ws) => !ws.deserializeAttachment()?.known).length >= RULES.strangers) return Response.json({ error: 'too many' }, { status: 503 });
     const { 0: theirs, 1: ours } = new WebSocketPair();
     this.ctx.acceptWebSocket(ours, q.hello ? ['stranger'] : []);
     ours.serializeAttachment({ id: q.id, url: q.url, known: !q.hello, at: Date.now() });
+    if (!device.kept.key) { ours.send('{"refused":"key"}'); ours.close(1000); return new Response(null, { status: 101, webSocket: theirs }); }
     if (q.hello) this.ctx.waitUntil(new Promise((done) => setTimeout(() => { if (!ours.deserializeAttachment()?.known) ours.close(1008); done(); }, rules(this.env).hello)));
     else this.ctx.waitUntil(this.met(device, ours));
     return new Response(null, { status: 101, webSocket: theirs });
@@ -114,9 +120,9 @@ export class CodeHome extends DurableObject {
 
 /** How often in this hour: from one visitor, or from all. */
 export class CountHome extends DurableObject {
-  async more(kind, which) {
+  async more(most) {
     const hour = Math.floor(Date.now() / HOUR), kept = await this.ctx.storage.get('n'), n = kept?.hour === hour ? kept.n : 0;
-    if (n >= limits(this.env)[kind][which]) return true;
+    if (n >= most) return true;
     await this.ctx.storage.put('n', { hour, n: n + 1 });
     if (!kept) await this.ctx.storage.setAlarm((hour + 2) * HOUR);
     return false;

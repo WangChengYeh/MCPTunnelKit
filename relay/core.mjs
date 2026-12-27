@@ -25,7 +25,8 @@ export const RULES = {
   body: 64 << 10, frame: 4 << 20,
 };
 // How often from one place, and from everywhere, in an hour. A wrong code costs its own place, so a stranger cannot shut the owner out.
-export const LIMITS = { login: [20, 20000], pair: [20, 200], enrol: [10, 500], register: [60, 20000] };
+// Many people share one address of a phone company, and one person may have many of IPv6's: a wider place has five times as much.
+export const LIMITS = { login: [20, 20000], pair: [20, 5000], enrol: [60, 5000], register: [60, 20000] }, WIDER = 5;
 
 const text = new TextEncoder(), b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 export const secret = (bytes = 32) => b64(crypto.getRandomValues(new Uint8Array(bytes)));
@@ -35,6 +36,9 @@ export function newCode(letters) {
   while (code.length < letters) for (const byte of crypto.getRandomValues(new Uint8Array(32))) if (byte < 248 && code.length < letters) code += LETTERS[byte % 31];
   return code;
 }
+/** The line may have gone a moment ago: nobody waits for this. */
+const tell = (line, value) => { try { line?.send(value); } catch { /* it is gone */ } };
+const hangUp = (line) => { try { line?.close(); } catch { /* it is gone */ } };
 /** Both are digests, so how long this takes tells nothing of the secret. */
 const same = (made, kept) => typeof made === 'string' && typeof kept === 'string' && made.length === kept.length && made === kept;
 export const ID = /^[\w-]{22}$/;
@@ -54,11 +58,12 @@ const WEB = [
 // A program on the person's own computer (RFC 8252): it says itself what it is called, and the page says so.
 const LOCAL = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[1-9]\d{0,4})?(\/(?!.*\.\.)[\w./-]{0,200})?$/;
 const local = (uri) => LOCAL.test(uri) && Number(uri.match(/:(\d+)(\/|$)/)?.[1] ?? 80) <= 65535;
-const LOCALS = [['codex', 'Codex', /codex/i], ['claude-code', 'Claude Code', /claude code/i], ['gemini', 'Gemini CLI', /gemini/i], ['vscode', 'VS Code', /visual studio code|vs ?code/i], ['cursor', 'Cursor', /cursor/i], ['program', '這台電腦上的程式', /(?:)/]];
+const LOCALS = [['codex', 'Codex', /codex/i], ['claude-code', 'Claude Code', /claude[ -]code/i], ['gemini', 'Gemini CLI', /gemini/i], ['vscode', 'VS Code', /visual studio code|vs ?code|vscode\.dev/i], ['cursor', 'Cursor', /cursor/i], ['program', '這台電腦上的程式', /(?:)/]];
 export function whoIs(client, uri) {
   const web = WEB.find((w) => w.back.test(uri) && (client === w.id || w.ids.test(client)));
   if (web) return { name: web.name, local: false };
-  const own = local(uri) && LOCALS.find(([id]) => client === `local-${id}`);
+  // What a program says it is: a name this gave it, or the address of its own description (CIMD), which is not fetched. Neither is proof.
+  const own = local(uri) && (/^https:\/\/[\w.-]+\/[\w./-]{1,200}$/.test(client) ? LOCALS.find(([, , says]) => says.test(client)) : LOCALS.find(([id]) => client === `local-${id}`));
   return own ? { name: own[1], local: true } : null;
 }
 function registered(asked) {
@@ -100,14 +105,22 @@ export class Device {
   // ---- the device ----
   /** A new key. Whoever was let in by the old one is out. */
   async start(name = '') {
-    const made = secret();
-    Object.assign(this.kept, { key: await digest(made), name: String(name).slice(0, 60) || this.kept.name, used: this.now(), login: null, grants: [], logins: [], setup: {} });
+    const made = secret(), key = await digest(made);
+    Object.assign(this.kept, { ...(this.kept.key ? { next: key } : { key }), name: String(name).slice(0, 60) || this.kept.name, used: this.now(), login: null, grants: [], logins: [], setup: {} });
     this.left('away');
     await this.save(this.kept);
     return `${this.id}.${made}`;
   }
 
-  async knows(made) { return Boolean(this.kept.key) && this.kept.used + this.rules.keyLasts > this.now() && same(await digest(made), this.kept.key); }
+  /** A key that was just made is good beside the one before, till the device says it has it or uses it: its line may have broken on the way. */
+  async knows(made) {
+    const key = await digest(made);
+    if (!this.kept.key || this.kept.used + this.rules.keyLasts <= this.now()) return false;
+    if (same(key, this.kept.next)) { await this.has(); return true; }
+    return same(key, this.kept.key);
+  }
+
+  async has() { if (this.kept.next) { this.kept.key = this.kept.next; this.kept.next = null; await this.save(this.kept); } }
 
   state() { return { now: this.now(), url: this.url, ais: this.ais(), ping: true, drop: true }; }
 
@@ -117,9 +130,9 @@ export class Device {
   async join(line, again = false) {
     const before = this.line;
     this.line = line;
-    if (before && before !== line) { this.left('lost'); before.send({ refused: 'moved' }); before.close(); }
+    if (before && before !== line) { this.left('lost'); tell(before, { refused: 'moved' }); hangUp(before); }
     if (again) return;
-    line.send({ state: this.state() });
+    tell(line, { state: this.state() });
     if (this.now() - this.kept.used > HOUR) { this.kept.used = this.now(); await this.save(this.kept); }
     this.learn(line, ++this.learning).catch(() => {});
   }
@@ -130,30 +143,32 @@ export class Device {
 
   /** What the device says: an answer { id, status, type, body }, or a wish of its owner { do }. */
   async said(line, value) {
-    if (line !== this.line || !value || typeof value !== 'object') return;
+    if (!line || line !== this.line || !value || typeof value !== 'object') return;
     if ('id' in value) { const answer = this.waiting.get(value.id); this.waiting.delete(value.id); return answer?.(value); }
-    if (value.do === 'state') return line.send({ state: this.state() });
+    if (value.do === 'state') return tell(line, { state: this.state() });
+    if (value.do === 'has-key') return this.has();
     if (value.do === 'code') {
-      if (this.often('owner', 'code', 60)) return line.send({ error: 'too many' });
+      if (this.often('owner', 'code', 60)) return tell(line, { error: 'too many' });
       let code, made; const until = this.now() + this.rules.codeLasts;
       do { code = newCode(this.rules.codeLetters); made = await digest(code); } while (!await this.publish(made, until));
       this.kept.login = { code: made, until };
       await this.save(this.kept);
-      return line.send({ code, lasts: this.rules.codeLasts / S });
+      return tell(line, { code, lasts: this.rules.codeLasts / S });
     }
     if (value.do === 'new-key') {
       const key = await this.start();
-      line.send({ key, state: this.state() });
+      tell(line, { key, state: this.state() });
       this.learn(line, ++this.learning).catch(() => {}); // not waited for: its answers come on this same line
       return;
     }
     if (value.do === 'drop') {
-      for (const which of ['logins', 'grants']) this.kept[which] = this.kept[which].filter((g) => g.name !== value.ai);
-      await this.save(this.kept);
-      return line.send({ state: this.state(), done: 'drop' });
+      await this.drop(value.ai);
+      return tell(line, { state: this.state(), done: 'drop' });
     }
     if (value.do === 'forget') { await this.forget(); }
   }
+
+  async drop(ai) { for (const which of ['logins', 'grants']) this.kept[which] = this.kept[which].filter((g) => g.name !== ai); await this.save(this.kept); tell(this.line, { state: this.state() }); }
 
   /** The owner wants nothing of this device kept. */
   async forget() {
@@ -161,7 +176,7 @@ export class Device {
     this.kept = { key: null, name: '', used: 0, login: null, grants: [], logins: [], setup: {} };
     this.left('away'); this.line = null;
     await this.forgotten();
-    line?.send({ refused: 'key', forgotten: true }); line?.close();
+    tell(line, { refused: 'key', forgotten: true }); hangUp(line);
   }
 
   /** What an AI asks as it is set up is asked of the app each time it is here: an AI may log in while the app is away, and the app may be a newer one. */
@@ -174,14 +189,19 @@ export class Device {
         const [headers, params] = SETUP[what];
         const got = await this.ask({ method: 'POST', path: '/mcp', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 0, method: what, params }) });
         if (this.line !== line || turn !== this.learning) return;
-        if (got.status !== 200 || typeof got.body !== 'string') break;
+        if (got.status !== 200 || !await this.remember(what, got.body)) break;
         left.splice(left.indexOf(what), 1);
-        await this.remember(what, got.body);
       }
     }
   }
 
-  async remember(what, body) { if (this.kept.setup[what] !== body && body.length < 1 << 20) { this.kept.setup[what] = body; await this.save(this.kept); } }
+  /** The app's own word on what it can do, and only that: never a refusal. */
+  async remember(what, body) {
+    if (typeof body !== 'string' || body.length > 1 << 20) return false;
+    try { if (!(JSON.parse(body).result instanceof Object)) return false; } catch { return false; }
+    if (this.kept.setup[what] !== body) { this.kept.setup[what] = body; await this.save(this.kept); }
+    return true;
+  }
 
   /** The device's answer, or { why }. */
   ask(request) {
@@ -200,42 +220,48 @@ export class Device {
   // ---- the AI ----
   /** The right login code was typed: a code for the way back, once. */
   async grant(code, q, name) {
-    const login = this.kept.login, now = this.now();
+    const made = secret(), digested = await digest(made), login = this.kept.login, now = this.now(); // from here to save() nothing is waited for
     if (!login || !same(code, login.code) || login.until < now) return null;
     this.kept.login = null;
-    const made = secret();
-    this.kept.grants = [...this.kept.grants.filter((g) => g.until > now), { code: await digest(made), name, client: q.client_id, uri: q.redirect_uri, challenge: q.code_challenge, scope: q.scope, until: now + this.rules.grantLasts }];
+    this.kept.grants = [...this.kept.grants.filter((g) => g.until > now), { code: digested, name, client: q.client_id, uri: q.redirect_uri, challenge: q.code_challenge, scope: q.scope, until: now + this.rules.grantLasts }];
     await this.save(this.kept);
     return `${this.id}.${made}`;
   }
 
-  /** [status, answer] of the token endpoint. made: the secret half of the code or the refresh token. */
+  /** [status, answer] of the token endpoint. made: the secret half of the code or the refresh token.
+   *  An AI may renew several times at once: each answer is good for itself. A refresh token that was used is good again for a minute, as its answer may
+   *  have been lost; later somebody has a copy, and that login is over. */
   async tokens(form, made) {
-    const now = this.now(), no = (error) => [400, { error }], asked = await digest(made);
-    const access = secret(), refresh = secret();
-    const fresh = { access: await digest(access), accessUntil: now + this.rules.accessLasts, refresh: await digest(refresh), until: now + this.rules.refreshLasts };
-    const good = (scope) => [200, { access_token: `${this.id}.${access}`, token_type: 'Bearer', expires_in: this.rules.accessLasts / S, refresh_token: `${this.id}.${refresh}`, scope }];
-    const live = () => this.kept.logins.filter((g) => g.until > now);
+    const access = secret(), refresh = secret(), now = this.now(), no = (error) => [400, { error }];
+    const [asked, proof, a, r] = await Promise.all([made, form.code_verifier ?? '', access, refresh].map(digest)); // from here to save() nothing is waited for
+    const good = (login) => {
+      login.until = now + this.rules.refreshLasts;
+      login.access = [...(login.access ?? []).filter((t) => t.until > now), { t: a, until: now + this.rules.accessLasts }].slice(-12);
+      login.refresh = [...(login.refresh ?? []).filter((t) => t !== spare(login)), { t: r, used: 0 }];
+      return [200, { access_token: `${this.id}.${access}`, token_type: 'Bearer', expires_in: this.rules.accessLasts / S, refresh_token: `${this.id}.${refresh}`, scope: login.scope }];
+    };
+    const spare = (login) => (login.refresh.length < 24 ? null : login.refresh.find((t) => t.used && now - t.used > this.rules.grace) ?? login.refresh[0]);
+    this.kept.logins = this.kept.logins.filter((g) => g.until > now);
     if (form.grant_type === 'authorization_code') {
       const grant = this.kept.grants.find((g) => same(asked, g.code));
+      if (!grant) return no('invalid_grant'); // and nothing is written for a stranger
       this.kept.grants = this.kept.grants.filter((g) => g !== grant); // once, right or wrong
-      const right = grant && grant.until >= now && grant.client === form.client_id && grant.uri === form.redirect_uri && same(await digest(form.code_verifier ?? ''), grant.challenge);
-      if (right) this.kept.logins = [...live(), { name: grant.name, client: grant.client, scope: grant.scope, ...fresh }].slice(-this.rules.logins);
+      let said = no('invalid_grant');
+      if (grant.until >= now && grant.client === form.client_id && grant.uri === form.redirect_uri && same(proof, grant.challenge)) {
+        const login = { name: grant.name, client: grant.client, scope: grant.scope };
+        said = good(login); this.kept.logins = [...this.kept.logins, login].slice(-this.rules.logins);
+      }
       await this.save(this.kept);
-      if (!right) return no('invalid_grant');
-      this.line?.send({ state: this.state() }); // the device hears of it at once
-      return good(grant.scope);
+      if (said[0] === 200) tell(this.line, { state: this.state() }); // the device hears of it at once
+      return said;
     }
-    const mine = live().filter((g) => g.client === form.client_id);
-    const login = mine.find((g) => same(asked, g.refresh)) ?? mine.find((g) => same(asked, g.before) && now - g.at < this.rules.grace);
-    if (login) {
-      Object.assign(login, { before: login.refresh, at: now }, fresh);
-      await this.save(this.kept);
-      return good(login.scope);
-    }
-    const old = mine.find((g) => same(asked, g.before)); // an old one again: somebody has a copy, so nobody stays in by it
-    if (old) { this.kept.logins = this.kept.logins.filter((g) => g !== old); await this.save(this.kept); }
-    return no('invalid_grant');
+    const login = this.kept.logins.find((g) => g.client === form.client_id && g.refresh.some((t) => same(asked, t.t))), token = login?.refresh.find((t) => same(asked, t.t));
+    if (!login) return no('invalid_grant');
+    const late = token.used && now - token.used >= this.rules.grace;
+    if (late) this.kept.logins = this.kept.logins.filter((g) => g !== login); else token.used ||= now;
+    const said = late ? no('invalid_grant') : good(login);
+    await this.save(this.kept);
+    return said;
   }
 
   often(who, kind, most) {
@@ -246,8 +272,7 @@ export class Device {
 
   /** { status, type, body, headers } for one MCP request, or null: this token is no good. */
   async mcp(token, headers, body) {
-    const made = await digest(token), find = () => this.kept.logins.find((g) => same(made, g.access) && g.accessUntil > this.now());
-    const login = find();
+    const made = await digest(token), login = this.kept.logins.find((g) => g.until > this.now() && g.access.some((t) => same(made, t.t) && t.until > this.now()));
     if (!login) return null;
     let asked; try { asked = JSON.parse(body); } catch { asked = null; }
     const what = asked?.method, number = asked?.id;
@@ -255,14 +280,14 @@ export class Device {
     const polls = what === 'events/poll'; // asked every few seconds, so it is counted by itself
     if (this.often(login.name, polls, polls ? this.rules.polled : this.rules.asked)) return rpc(429, { error: { code: -32000, message: WORDS.often } }, { 'retry-after': '60' });
     const got = await this.ask({ method: 'POST', path: '/mcp', headers, body });
-    if (!find()) return null; // let go of while the device answered
+    if (!this.kept.logins.includes(login)) return null; // let go of while the device answered; a token that ended meanwhile is no reason to have it done twice
     const loading = got.status === 503 && !/"jsonrpc"/.test(got.body ?? ''), setup = Object.hasOwn(SETUP, what ?? '') ? what : null;
     if (Number.isInteger(got.status) && got.status >= 200 && got.status < 600 && typeof got.body === 'string' && !loading) {
-      if (setup && got.status === 200) await this.remember(setup, got.body);
+      if (setup && got.status === 200 && !asked.params?.cursor) await this.remember(setup, got.body);
       return { status: got.status, type: /^[\w./+-]+(; ?charset=[\w-]+)?$/.test(got.type) ? got.type : 'application/json', body: got.body };
     }
     if (number === undefined || number === null) return { status: 202, type: 'application/json', body: '' };
-    if (setup && this.kept.setup[setup]) { // the app's own last words, while it is away
+    if (setup && this.kept.setup[setup] && !asked.params?.cursor) { // the app's own last words, while it is away
       try {
         const kept = { ...JSON.parse(this.kept.setup[setup]), id: number }, wants = asked.params?.protocolVersion;
         if (setup === 'initialize' && OLDER.includes(wants)) kept.result.protocolVersion = wants;
@@ -348,6 +373,7 @@ export async function handle(request, home) {
     return answer(200, { key: await home.device(secret(16)).start(asked.name), url: resource });
   }
   if (home.enrol !== 'pair') return answer(404, { error: 'not found' });
+  if (!home.pairing.open()) return answer(409, { error: 'no code' });
   if (await home.often('pair', home.place)) return answer(429, { error: 'too many' });
   if (path.endsWith('/hello')) { const said = await home.pairing.hello(asked.nonce); return said ? answer(200, said) : answer(409, { error: 'no code' }); }
   return await home.pairing.proven(asked) ? answer(200, { key: await home.device(secret(16)).start(asked.name), url: resource }) : answer(403, { error: 'wrong code' });
@@ -384,15 +410,15 @@ export class Counts {
   often(kind, place) {
     const hour = Math.floor(this.now() / HOUR), [each, all] = this.limits[kind];
     if (hour !== this.hour) { this.hour = hour; this.n.clear(); }
-    const mine = `${kind} ${place}`, everybody = `${kind}`, a = (this.n.get(mine) ?? 0) + 1, b = (this.n.get(everybody) ?? 0) + 1;
-    if (place && a > each) return true; // does not count for the others
-    if (b > all) return true;
-    if (place) this.n.set(mine, a);
-    this.n.set(everybody, b);
+    const all_ = [...placesOf(place).map((p, i) => [`${kind} ${p}`, i ? each * WIDER : each]), [kind, all]];
+    if (all_.some(([name, most]) => (this.n.get(name) ?? 0) >= most)) return true; // what is refused does not count for the others
+    for (const [name] of all_) this.n.set(name, (this.n.get(name) ?? 0) + 1);
     return false;
   }
 }
-/** One IPv6 customer has a whole /64. */
+/** A place, and the wider one it is in: one customer of IPv6 may have a /48. */
+export const placesOf = (place) => (!place ? [] : place.includes(':') ? [place, place.split(':').slice(0, 3).join(':')] : [place]);
+/** One IPv6 device has a whole /64. */
 export function placeOf(ip) {
   if (!ip?.includes(':')) return ip ?? '';
   const four = /(\d+\.\d+\.\d+\.\d+)$/.exec(ip); if (four) return four[1];

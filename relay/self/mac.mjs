@@ -1,7 +1,7 @@
 // The Mac's part: one double click puts the app in the user's own Applications folder, starts it at login, and opens its page. No password is asked:
 // nothing outside this user's own folder is touched. remove() takes all of it away again.
 import { execFile, spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -26,10 +26,15 @@ export async function install({ product, folder, pageUrl, program = process.exec
   if (!from) throw new Error('請打開 .app，不要直接執行裡面的程式');
   const service = `gui/${userInfo().uid}/${product.id}`;
   if (from[1] !== app) { // a newer one, or the first
-    await call('launchctl', 'bootout', service);
+    const fresh = `${app}.new`; // whole beside the old one first: this may be the old one itself, shown by macOS at another place
     mkdirSync(dirname(app), { recursive: true });
+    rmSync(fresh, { recursive: true, force: true });
+    cpSync(from[1], fresh, { recursive: true });
+    await call('xattr', '-dr', 'com.apple.quarantine', fresh); // macOS asked about it when it was opened; the copy is the same
+    await call('launchctl', 'bootout', service);
+    for (let i = 0; i < 50 && (await call('launchctl', 'print', service)).ok; i++) await new Promise((r) => setTimeout(r, 200)); // it ends a little later
     rmSync(app, { recursive: true, force: true });
-    cpSync(from[1], app, { recursive: true });
+    renameSync(fresh, app);
   }
   if (!(await call('launchctl', 'print', service)).ok) {
     mkdirSync(dirname(plist), { recursive: true });

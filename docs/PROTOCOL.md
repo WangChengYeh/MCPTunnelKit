@@ -36,7 +36,7 @@ device   G5hR1Qi_omjS0TPwLENEMtTI0RB3E56nkNt9X0k2vys
 - 原生 App：`GET /api/remote/phone`，WebSocket，`Authorization: Bearer <key>`，不要帶 `Origin`。401 是 key 沒有用了，要重新配對，不要一直試。
 - 網頁或 WebView：`/api/remote/web?device=<key 的前半>`，第一句話送 `{ "key": "<整把 key>" }`。
 
-斷線就等 1、2、5、10、30 秒再接；App 回到前景時馬上接。每 25 秒送文字 `ping`，會收到 `pong`；60 秒沒有聲音就當作斷了。離開前景就掛斷。
+WebView 的那種（`/api/remote/web`）要在 10 秒內送出 key。斷線就等 1、2、5、10、30 秒再接；App 回到前景時馬上接。每 25 秒送文字 `ping`，會收到 `pong`；60 秒沒有聲音就當作斷了。離開前景就掛斷。
 
 relay 會說：
 
@@ -45,7 +45,7 @@ relay 會說：
 | `{ "state": { "now", "url", "ais", "ping", "drop" } }` | 接上了，或有 AI 登入。`now` 是 relay 的時間（毫秒），`ais` 是登入中的 AI |
 | `{ "id", "method": "POST", "path": "/mcp", "headers", "body", "expiresAt" }` | AI 問的一件事 |
 | `{ "code", "lasts" }` | 登入碼，8 個字，`lasts` 秒內用一次 |
-| `{ "key", "state" }` | 換好的新 key，先存起來 |
+| `{ "key", "state" }` | 換好的新 key。先存好，再說 `{ "do": "has-key" }`，舊的才會失效；沒收到新 key 的話，舊的還能用 |
 | `{ "refused": "key" }` | key 沒有用了：丟掉它，不要重連 |
 | `{ "refused": "moved" }` | 另一個地方接手了：停下來，不要搶回來 |
 | `{ "error": "too many" }` | 登入碼要太多次了 |
@@ -60,5 +60,7 @@ App 可以說：`{ "do": "code" }`、`{ "do": "state" }`、`{ "do": "new-key" }`
 - 期限用 relay 的時間算：收到 `state` 時記下 `now` 和手機的「開機後經過時間」，不要用手機的時鐘。過期的不做。
 - 每一件都先看使用者現在有沒有開放。**不開放、太忙、過期都由 App 自己回答**，`status` 用 200，`tools/call` 用 `{"result":{"content":[{"type":"text","text":"原因"}],"isError":true}}`，其他用 `{"error":{"code":-32000,"message":"原因"}}`。AI 才會跟使用者說真的原因，不會叫他一直重試。
 - 頁面還在載入時回 `503`，內容不要有 `jsonrpc`，relay 會告訴 AI 等幾秒。
+
+`code` 以外的回覆都可能晚到或沒到，App 不要等在那裡：十秒沒有就告訴使用者再試一次。
 
 App 25 秒沒有回答，AI 會聽到「事情可能已經做了，先看現在的狀態」。
