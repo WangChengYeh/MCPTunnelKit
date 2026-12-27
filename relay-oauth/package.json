@@ -1,0 +1,7 @@
+{
+  "name": "mcptunnelkit-oauth-relay-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {"test":"node --test client/*.test.mjs"},
+  "devDependencies": {"@modelcontextprotocol/sdk":"1.32.3","ws":"8.21.0"}
+}

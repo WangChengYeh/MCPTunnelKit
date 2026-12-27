@@ -4,13 +4,16 @@
 
 ## 測試
 
-需要 Python 3.12 和 Node.js 24（僅測 JavaScript Client）；伺服器不需要 npm 或第三方 Python 套件。
+需要 Python 3.12、Node.js 24.24 或更新的 24.x 及 OpenSSL CLI（測試時產生一次性 TLS 憑證）。伺服器不需要 npm 或第三方 Python 套件。
 
 ```sh
 cd relay-oauth
 python -m unittest discover -s . -p 'test_*.py'
-node --test client/mcp-relay.test.mjs
+npm ci
+npm test
 ```
+
+35 個 Python 回歸／安全測試與 4 個 JavaScript 測試通過。整合測試使用真正 HTTPS/WSS、正式 JS Client、MCP SDK 及兩個合成 App，不連原廠帳戶。驗證 ChatGPT 身分同時授權兩個 MCP、ChatGPT/Claude 身分同時授權並並行呼叫同一個 MCP、OAuth PKCE、跨 instance 隔離、refresh、離線與換 key。重新配對後，舊 access token 以及舊 socket 不得轉送到新裝置；已送達宿主的工具無法事後撤銷。
 
 ## 同一 Relay、多個 MCP
 
@@ -33,7 +36,7 @@ python manage.py --instance my-notes pair
 - Yoga2：`https://relay.example/r/yoga2/web/mcp`
 - My Notes：`https://relay.example/r/my-notes/web/mcp`
 
-兩個 URL 分別註冊到 ChatGPT（或 Claude）為兩個 Connector。一個 App 也可在同一 Relay 使用多個 MCP instance。每個 URL 對應獨立授權、配對碼、OAuth issuer、access/refresh token、工具 metadata、WebSocket 及撤銷。支援標準路徑形式的 OAuth resource/issuer discovery；真正原廠 Connector 對 path-scoped issuer 的相容性仍需實測。注意原廠方案的 Connector 數量及 workspace 政策（Claude Free 僅一個自訂 Connector）。
+兩個 URL 分別註冊到 ChatGPT（或 Claude）為兩個 Connector。ChatGPT 與 Claude 也可以分別授權同一 URL：每家取得自己的 OAuth token，App 只需一條 WebSocket。換配對 key 撤銷此 instance 的所有 AI 授權；不會撤銷另一路徑。一個 App 也可在同一 Relay 使用多個 MCP instance。每個 URL 對應獨立授權、配對碼、OAuth issuer、access/refresh token、工具 metadata、WebSocket 及撤銷。支援標準路徑形式的 OAuth resource/issuer discovery；真正原廠 Connector 對 path-scoped issuer 的相容性仍需實測。注意原廠方案的 Connector 數量及 workspace 政策（Claude Free 僅一個自訂 Connector）。
 
 原先 Yoga2 Native 協定對應 `/r/<id>/mcp` 與 `/r/<id>/api/remote/phone`，以 `--side native` 管理；此前端仍需修改原固定 host 才可接入。原來根路徑模式可省略 registry 並使用 `python cloud_remote.py on/pair`（JS 路徑用 web-on/web-pair，明確配置 MCPTUNNEL_WEB_ORIGINS）。不要同時把同一個 MCP 公開成兩個無關授權入口。
 
@@ -57,7 +60,7 @@ const {code, lasts} = await client.requestLoginCode(); // 僅顯示給使用者
 client.stop();
 ```
 
-每個 MCP endpoint 建立一個 Client 物件，不能共用配對 key。既有 Yoga2 dispatcher、工具 schema 與資料授權邏輯由 Yoga2 宿主負責，本函式庫不改寫其工具。Client 轉送原 MCP headers，檢查一次性 request ID、期限與宿主授權，拒絕過期／重播，不自動執行。新 JavaScript Client 已本機模擬測試，尚未接入 Yoga2 或五平台真實 WebView。前一個 FrontendMCP 原型的額外逐請求存活 challenge 未移植至現有線路，這版使用 deadline 與生命週期停用；不可將兩版的測試混稱。
+每個 MCP endpoint 建立一個 Client 物件，不能共用配對 key。既有 Yoga2 dispatcher、工具 schema 與資料授權邏輯由 Yoga2 宿主負責，本函式庫不改寫其工具。Client 轉送原 MCP headers，檢查一次性 request ID、期限與宿主授權，拒絕過期／重播，不自動執行。新 JavaScript Client 已用真正 Python Relay、HTTPS/WSS 和 MCP SDK 通過本機端到端測試，尚未接入 Yoga2 或五平台真實 WebView。前一個 FrontendMCP 原型的額外逐請求存活 challenge 未移植至現有線路，這版使用 deadline 與生命週期停用；不可將兩版的測試混稱。
 
 ## 雲端部署：不綁服務商
 
@@ -83,6 +86,14 @@ docker exec mcptunnelkit python manage.py --instance yoga2 pair
 預設忽略所有 forwarded IP header，僅使用 peer 做限流。若入口具備覆寫相應 header 的可信 proxy，可顯式配置 MCPTUNNEL_PROXY_MODE（ngrok、cloudflare、forwarded）與 MCPTUNNEL_PROXY_PEERS（信任的反代 IP/CIDR，例如只在本機 agent 專用的 127.0.0.1/32）；不要信任所有來源，不要把內部 HTTP port 對外公開。手動 CLI 只在可信管理端執行，持久 volume 權限及備份要保護。
 
 此版本每個服務單 process、每個 registry 上限 64 個 instance／每個路徑一個裝置，未支援橫向多副本、動態 SaaS 註冊、共用 OAuth session 儲存或全域跨程序限流。registry 不可公開、App 身分和資料授權設定須由部署者維護。
+
+## 原廠實際驗收清單（尚未完成）
+
+1. 以合成只讀 MCP 部署到已授權的固定公開 HTTPS 網域，確認原廠 Connector 能讀到 OAuth discovery。
+2. 在同一 ChatGPT 帳戶登錄 Yoga 與 Notes 兩個 Connector，分別 OAuth 登入、列出並呼叫各自工具。
+3. Claude 登錄相同 Yoga MCP URL，完成獨立 OAuth；兩個原廠帳戶同時呼叫該 MCP，確認無須切換登入、無串 App。
+4. 使用者自行確認各原廠訂閱方案與語音模式可用，沒有額外模型 API 帳單。
+5. 經安全驗收後才接 Yoga2 真實資料；iPhone 實測 Yoga2 前景、原廠語音與切換 App 後的行為。
 
 ## iOS 與原有訂閱
 

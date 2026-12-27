@@ -4,3 +4,7 @@ data/
 .env*
 tests/
 test_*.py
+
+node_modules/
+client/fixtures/
+client/*.test.mjs

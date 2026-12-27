@@ -120,3 +120,26 @@ class MultiMcpTests(unittest.TestCase):
         response=self.ask('POST','/r/yoga/api/remote/web/pair',{'code':pair},{'Origin':SITE})
         self.assertEqual(response[0],200)
         self.assertEqual(self.token('yoga',grant)[0],400)
+
+    def test_old_owner_cannot_dispatch_after_repair(self):
+        from unittest.mock import patch
+        a,_=self.page('yoga')
+        a.hears('state')
+        st,token=self.token('yoga',self.login_code('yoga',a))
+        self.assertEqual(st,200)
+        relay=self.router.instances['yoga'].web
+        old_socket=relay.phone
+        old_owner=relay.token('Bearer '+token['access_token'])['owner']
+        pair=relay.store.pair_code()
+        response=self.ask('POST','/r/yoga/api/remote/web/pair',{'code':pair},{'Origin':SITE})
+        self.assertEqual(response[0],200)
+        b,_=self.page('yoga',json.loads(response[2])['key'])
+        b.hears('state')
+        self.assertFalse(relay.phone_in(old_socket))
+        self.assertIsNone(relay.ask({'body':'old owner'},old_owner))
+        # Simulate a request that passed token validation immediately before
+        # pairing was replaced. It cannot reach the new socket or use its cache.
+        with patch.object(relay,'token',return_value={'client':'fixture','owner':old_owner}):
+            response=self.ask('POST','/r/yoga/web/mcp',{'jsonrpc':'2.0','id':1,'method':'tools/list'},{'Authorization':'Bearer '+token['access_token']})
+        self.assertEqual(response[0],401)
+        self.assertNotEqual(relay.phone,old_socket)

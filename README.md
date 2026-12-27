@@ -2,7 +2,7 @@
 
 **多 App、多 MCP Server 的通用 Relay｜跨平台 JavaScript Client｜OAuth｜既有 AI 訂閱優先**
 
-MCPTunnelKit 將 Yoga2 既有的成熟 MCP Relay 抽成獨立服務。Yoga2 是第一個整合對象，不是唯一 App。一個 Relay 可同時服務多個獨立 MCP endpoint；同一 ChatGPT 帳戶在原廠方案及 workspace 權限允許時可新增多個 Connector。不同 AI 也可分別授權同一 MCP endpoint。
+MCPTunnelKit 將 Yoga2 既有的成熟 MCP Relay 抽成獨立服務。Yoga2 是第一個整合對象，不是唯一 App。一個 Relay 可同時服務多個獨立 MCP endpoint；同一 ChatGPT 帳戶在原廠方案及 workspace 權限允許時可新增多個 Connector。不同 AI 也可同時授權同一 MCP endpoint（同一裝置只需一條 WSS；各自持有 OAuth token）。
 
 ## 1. 完整架構（在哪裡跑）
 
@@ -49,6 +49,8 @@ ChatGPT / Claude / Gemini / Grok
 ChatGPT 可以在符合帳戶與組織權限時同一對話使用多個獨立 App Connector，甚至同一個 prompt 選擇多個 App（[OpenAI 官方文件](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)）。原廠 Live/Voice、自訂 MCP 的使用資格及個人方案仍要驗證。Claude Free 方案限制一個自訂 Connector，其他方案依原廠權限。
 
 每個 instance 有獨立的 registry ID、配對、OAuth issuer、access/refresh token、裝置 WebSocket、資料目錄、工具 metadata 和撤銷。Yoga2 的 token 不能用於 Notes，也不會因 Notes 關閉而中斷 Yoga2。完整 MCP tool schema、method、header 和結果由相應 App 決定，不把不同 App 的工具合併覆寫。
+
+**ChatGPT 與 Claude 同時登入：**兩家各自完成一次 OAuth 授權，持有不同 access/refresh token，經同一條 App WebSocket 送出請求。HTTPS/WSS 整合測試已驗證模擬兩家同時呼叫同一個 MCP 的工具，無需切換或登出。Relay 不會登入 AI 帳戶，也不串接兩家的聊天 Session。App 若允許兩者寫入同一資料，宿主須處理並行工具及使用者確認；目前換配對 key 會撤銷該 instance 兩家所有授權，不提供單一 AI 的伺服器端撤銷 UI。原廠真實帳戶同時使用、語音與方案仍待驗收。
 
 目前一個 instance 的 JS 路徑服務一個已配對裝置；相同 App 可建立多個不同 instance。原本 Yoga2 Native 路徑（`/r/<id>/mcp`）另行相容、與 JS 的 `/web/mcp` 隔離。不將 registry 管理入口公開；目前最多 64 個管理端靜態 instance、單服務 process，非已完成的多租戶自助 SaaS。使用者或裝置之間須各自配置獨立 instance，不共用憑證。
 
@@ -112,7 +114,8 @@ ChatGPT 可以在符合帳戶與組織權限時同一對話使用多個獨立 Ap
 ```sh
 cd relay-oauth
 python -m unittest discover -s . -p 'test_*.py'
-node --test client/mcp-relay.test.mjs
+npm ci
+npm test
 ```
 
-現行：本機移植測試已通過（34 個 Python 測試含原有 28 項；3 個 JavaScript Client 測試）。**尚未部署、未接入 Yoga2 現役 App、未在真實 Claude 或 ChatGPT 帳戶驗證多 Connector／原訂閱／語音。** 原有 Yoga2 服務不變。先用合成資料驗證，不暴露真實工具資料。舊 `relay/` FrontendMCP Bearer 原型保留作實驗基準，並非取代既有完整 OAuth 的正式路徑。
+現行：本機移植與整合測試通過（35 個 Python 測試含原有 28 項；4 個 JavaScript 測試，含 1 個真實 HTTPS/WSS 端到端測試）。端到端測試使用 Python Relay、正式 JavaScript Client、MCP TypeScript SDK、兩個合成 App 和模擬 Claude/ChatGPT OAuth 身分，驗證同一 ChatGPT 身分連兩個獨立 MCP、Claude 和 ChatGPT 並行呼叫 Yoga2 fixture、PKCE、跨 instance 隔離、token refresh、換 key 撤銷及離線拒絕。測試使用本機自簽憑證並限定測試程序信任，沒有停用 TLS 驗證。**尚未部署、未接入 Yoga2 現役 App、未在真實 Claude 或 ChatGPT 帳戶驗證多 Connector／原訂閱／語音。** 原有 Yoga2 服務不變。先用合成資料驗證，不暴露真實工具資料。舊 `relay/` FrontendMCP Bearer 原型保留作實驗基準，並非取代既有完整 OAuth 的正式路徑。

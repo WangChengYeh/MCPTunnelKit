@@ -196,6 +196,7 @@ class Socket:
 
     def __init__(self, connection, reader, most=FRAME):
         self.connection, self.reader, self.lock, self.closed, self.most = connection, reader, threading.Lock(), False, most
+        self.owner = None
 
     @classmethod
     def accept(cls, key):
@@ -284,9 +285,18 @@ class CloudRemote:
 
     def phone_in(self, socket):
         with self.lock:
+            if socket.owner is None or socket.owner != self.store.read()['phone']:
+                return False
             before, self.phone = self.phone, socket
+            waiting, self.waiting = self.waiting, {}
+        for question in waiting.values():
+            question['done'].set()
         if before:
-            before.close()
+            self.moved(before)
+        return True
+
+    def moved(self, socket):
+        socket.close()
 
     def phone_out(self, socket):
         with self.lock:
@@ -300,31 +310,41 @@ class CloudRemote:
 
     def serve_phone(self, socket):
         """The phone's line, till it is hung up. What it says: an answer { id, status, type, body, headers }, or a wish of its owner's { do }."""
-        self.phone_in(socket)
+        if not self.phone_in(socket):
+            return socket.close()
         try:
             socket.send({'state': self.state()})
             threading.Thread(target=self.learn, args=(socket,), daemon=True).start()
             while self.store.on:
                 said = socket.receive()
-                if 'id' in said:
-                    with self.lock:
-                        question = self.waiting.pop(said['id'], None) if self.phone is socket else None
-                    if question:
-                        question['answer'] = said
-                        question['done'].set()
-                elif said.get('do') == 'code':
-                    code = new_code()
-                    with self.lock:
-                        self.login = {'code': digest(code), 'until': self.now() + CODE_LASTS, 'tries': 0, 'owner': self.store.read()['phone']}
-                    socket.send({'code': code, 'lasts': CODE_LASTS})
-                elif said.get('do') == 'new-key':
-                    key = self.store.new_phone()
-                    with self.lock:
+                with self.lock:
+                    if self.phone is not socket or socket.owner != self.store.read()['phone']:
+                        break
+                    if 'id' in said:
+                        question = self.waiting.pop(said['id'], None)
+                        if question:
+                            question['answer'] = said
+                            question['done'].set()
+                        continue
+                    if said.get('do') == 'code':
+                        code = new_code()
+                        self.login = {'code': digest(code), 'until': self.now() + CODE_LASTS, 'tries': 0, 'owner': socket.owner}
+                        reply = {'code': code, 'lasts': CODE_LASTS}
+                    elif said.get('do') == 'new-key':
+                        key = self.store.new_phone()
+                        socket.owner = digest(key)
                         self.login, self.grants, self.kept = None, {}, {}
-                    socket.send({'key': key, 'state': self.state()})
+                        waiting, self.waiting = self.waiting, {}
+                        for question in waiting.values():
+                            question['done'].set()
+                        reply = {'key': key, 'state': self.state()}
+                    elif said.get('do') == 'state':
+                        reply = {'state': self.state()}
+                    else:
+                        continue
+                socket.send(reply)
+                if 'key' in reply:
                     threading.Thread(target=self.learn, args=(socket,), daemon=True).start()
-                elif said.get('do') == 'state':
-                    socket.send({'state': self.state()})
         except (ConnectionError, OSError, KeyError, TypeError):
             pass
         finally:
@@ -335,15 +355,18 @@ class CloudRemote:
         """What an AI asks as it is set up, asked of the phone each time it is there: an AI may log in while the phone is away, and the app may be a
         newer one than last time (an iPhone with 65 commands was still told of as the one with 45). The answer before stays till the new one is
         here. Not known yet (the app's page still loads): again in a few seconds, as long as this is the phone's line."""
-        left = list(SETUP)
+        left, owner = list(SETUP), socket.owner
         for _ in range(100):
             for what in list(left):
-                if self.phone is not socket:
+                if self.phone is not socket or socket.owner != owner:
                     return
                 headers, params = SETUP[what]
-                answer = self.ask({'method': 'POST', 'path': '/mcp', 'headers': headers, 'body': json.dumps({'jsonrpc': '2.0', 'id': 0, 'method': what, 'params': params})})
+                answer = self.ask({'method': 'POST', 'path': '/mcp', 'headers': headers, 'body': json.dumps({'jsonrpc': '2.0', 'id': 0, 'method': what, 'params': params})}, owner, socket)
                 if answer and answer.get('status') == 200 and isinstance(answer.get('body'), str):
-                    self.kept[what] = answer['body']
+                    with self.lock:
+                        if self.phone is not socket or socket.owner != owner or self.store.read()['phone'] != owner:
+                            return
+                        self.kept[what] = answer['body']
                     left.remove(what)
                 else:
                     break
@@ -354,19 +377,23 @@ class CloudRemote:
     def state(self):
         return {'url': self.resource, 'ais': sorted({g['name'] for g in self.store.read()['logins'] if g['until'] > self.now()})}
 
-    def ask(self, request):
+    def ask(self, request, owner, expected_socket=None):
         """The phone's answer, or None: it is not on the line, or took too long."""
         question, number = {'done': threading.Event(), 'answer': None}, secrets.token_hex(8)
         with self.lock:
             socket = self.phone
-            if not socket or len(self.waiting) >= TOGETHER:
+            if (not socket or socket.owner != owner or self.store.read()['phone'] != owner
+                    or (expected_socket is not None and socket is not expected_socket) or len(self.waiting) >= TOGETHER):
                 return None
             self.waiting[number] = question
-        try:
-            socket.send({'id': number, **request, 'expiresAt': int((time.time() + self.answer) * 1000)})
-            question['done'].wait(self.answer)
-        except OSError:
-            pass
+            try:
+                # Serialize the dispatch with ownership changes. Already delivered
+                # work cannot be undone, but no old grant can dispatch after rotation.
+                socket.send({'id': number, **request, 'expiresAt': int((time.time() + self.answer) * 1000)})
+            except OSError:
+                self.waiting.pop(number, None)
+                return None
+        question['done'].wait(self.answer)
         with self.lock:
             self.waiting.pop(number, None)
         return question['answer']
@@ -377,7 +404,8 @@ class CloudRemote:
         kind, _, secret = (bearer or '').partition(' ')
         if kind.lower() != 'bearer' or not secret.strip():
             return None
-        return next((g for g in self.store.read()['logins'] if same(secret.strip(), g['access']) and g['access_until'] > self.now()), None)
+        value = self.store.read()
+        return next(({**g, 'owner': value['phone']} for g in value['logins'] if same(secret.strip(), g['access']) and g['access_until'] > self.now()), None)
 
     def right_code(self, code, place=''):
         """True once for the code the phone shows."""
@@ -559,8 +587,8 @@ class CloudRemote:
             code = json.loads(text).get('code')
         except (ValueError, AttributeError):
             code = None
-        key = self.store.pair(code, self.now(), place)
         with self.lock:
+            key = self.store.pair(code, self.now(), place)
             line = self.phone if key else None
             if key:
                 self.login, self.grants, self.kept = None, {}, {}
@@ -582,7 +610,9 @@ class CloudRemote:
         if kind.lower() != 'bearer' or not same(secret.strip(), self.store.read()['phone']):
             return self.send(http, 401, {'error': 'not paired'})
         self.upgrade(http, key)
-        return self.stay(http, Socket(http.connection, http.rfile))
+        socket = Socket(http.connection, http.rfile)
+        socket.owner = digest(secret.strip())
+        return self.stay(http, socket)
 
     @staticmethod
     def upgrade(http, key):
@@ -672,19 +702,25 @@ class CloudRemote:
             return self.send(http, 429, {'error': 'too many'})
         # As the app's own server takes them: small letters, and never who is logged in.
         headers = {k.lower(): v for k, v in http.headers.items() if k.lower() in ('mcp-protocol-version', 'mcp-method', 'mcp-name', 'content-type', 'accept')}
-        answer = self.ask({'method': 'POST', 'path': '/mcp', 'headers': headers, 'body': text})
+        owner = login['owner']
+        answer = self.ask({'method': 'POST', 'path': '/mcp', 'headers': headers, 'body': text}, owner)
+        with self.lock:
+            current = self.store.read()['phone'] == owner
+            setup = what if isinstance(what, str) and what in SETUP else None
+            if current and setup and answer and answer.get('status') == 200 and isinstance(answer.get('body'), str):
+                self.kept[setup] = answer['body']
+            cached = self.kept.get(setup) if current else None
+        if not current:
+            return self.send(http, 401, {'error': 'invalid_token'}, headers=[('WWW-Authenticate', f'Bearer resource_metadata="{self.resource_metadata_url()}", scope="{self.scopes[0]}"')])
         # As it is set up an AI asks who this is and what it can do: the phone's own last words, when it is away.
-        setup = what if what in SETUP else None
         loading = bool(answer) and answer.get('status') == 503  # the app is there, its page is not (another course): no answer an MCP client can read
         if answer and not loading and isinstance(answer.get('status'), int) and isinstance(answer.get('body'), str):
-            if setup and answer['status'] == 200:
-                self.kept[setup] = answer['body']
             return self.send(http, answer['status'], answer['body'], str(answer.get('type') or 'application/json'))
         if number is None:
             return self.send(http, 202, b'')
-        if setup in self.kept:
+        if cached is not None:
             try:
-                kept = {**json.loads(self.kept[setup]), 'id': number}
+                kept = {**json.loads(cached), 'id': number}
                 # The version is each AI's own: one that knows no newer than 2025-06-18 left when it was answered 2025-11-25.
                 wants = (asked.get('params') or {}).get('protocolVersion') if what == 'initialize' else None
                 if wants in OLDER:
@@ -766,8 +802,11 @@ class WebRemote(CloudRemote):
             self.upgrade(http, key)
             http.connection.settimeout(self.HELLO)
             try:
-                known = self.store.knows(socket.receive().get('key'), self.now())
-                if not known:
+                secret = socket.receive().get('key')
+                known = self.store.knows(secret, self.now())
+                if known:
+                    socket.owner = digest(secret)
+                else:
                     socket.send({'refused': 'key'})
             except (ConnectionError, OSError):
                 known = False
@@ -779,15 +818,12 @@ class WebRemote(CloudRemote):
         socket.most = FRAME
         return self.stay(http, socket)
 
-    def phone_in(self, socket):
-        with self.lock:
-            before = self.phone
-        if before:
-            try:
-                before.send({'refused': 'moved'})  # else two tabs of one browser would take the line from each other for ever
-            except OSError:
-                pass
-        super().phone_in(socket)
+    def moved(self, socket):
+        try:
+            socket.send({'refused': 'moved'})  # else two tabs take the line from each other for ever
+        except OSError:
+            pass
+        super().moved(socket)
 
 
 def public_address():
