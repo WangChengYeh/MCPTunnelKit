@@ -17,6 +17,8 @@ if [[ $how == closed ]]; then
   tr -d "\n" <"$invitation" | npx wrangler secret put INVITE -c "$config" >/dev/null
 fi
 echo "It is up, $how: $at"
-for _ in $(seq 30); do curl -fsS -o /dev/null --max-time 5 "$at/healthz" 2>/dev/null && break; sleep 4; done # a new name takes a while to be known
-sleep 5
+# A new name takes a while to be known everywhere: for some seconds one ask is answered and the next is not. Ten good answers in a row, then the checks.
+probe() { if [[ $how == closed ]]; then [[ $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H 'content-type: application/json' -d '{"name":"probe"}' "$at/api/remote/enrol") == 403 ]]; else curl -fsS -o /dev/null --max-time 5 "$at/healthz" 2>/dev/null; fi; }
+good=0; for _ in $(seq 120); do if probe; then good=$((good + 1)); else good=0; fi; [[ $good -ge 10 ]] && break; sleep "${PAUSE:-2}"; done
+[[ $good -ge 10 ]] || { echo "It does not answer steadily yet: run this again in a few minutes"; exit 1; }
 if [[ $how == closed ]]; then INVITE=$(cat "$invitation") node scripts/check-live.mjs "$at"; else node scripts/check-live.mjs "$at"; fi
