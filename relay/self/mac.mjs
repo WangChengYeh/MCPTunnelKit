@@ -10,6 +10,8 @@ const call = (...args) => new Promise((done) => { execFile(args[0], args.slice(1
 const xml = (value) => String(value).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 export const places = (product, home = homedir()) => ({ app: join(home, 'Applications', `${product.title}.app`), agent: join(home, 'Library/LaunchAgents', `${product.id}.plist`) });
 
+export const folder = (product, home = homedir()) => join(home, 'Library/Application Support', product.title);
+
 export const agent = (product, program) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -45,8 +47,8 @@ export async function install({ product, folder, pageUrl, program = process.exec
     if (!(await call('launchctl', 'bootstrap', domain, plist)).ok) { await new Promise((r) => setTimeout(r, 1500)); if (!(await call('launchctl', 'bootstrap', domain, plist)).ok) throw new Said('沒辦法設定登入時啟動', 'It could not be set to start at login'); }
   }
   for (let i = 0; i < 50 && !pageUrl(); i++) await new Promise((r) => setTimeout(r, 200));
-  if (!pageUrl()) throw new Said('relay 沒有啟動，重新打開一次', 'The relay did not start. Open it again');
-  await call('open', pageUrl());
+  if (!pageUrl()) throw new Said('個人中轉站沒有啟動，重新打開一次', 'The personal relay did not start. Open it again');
+  if (!process.env.MCP_RELAY_SHOW_NOTHING) await call('open', pageUrl());
 }
 
 export async function remove({ product, folder }) {
@@ -55,4 +57,4 @@ export async function remove({ product, folder }) {
   if (process.platform === 'darwin') spawn('launchctl', ['bootout', `gui/${userInfo().uid}/${product.id}`], { detached: true, stdio: 'ignore' }).unref(); // ends this program too
 }
 
-export const tell = (title, words) => { spawn('osascript', ['-e', 'on run a', '-e', 'display dialog (item 2 of a) with title (item 1 of a) buttons {"OK"}', '-e', 'end run', title, words], { detached: true, stdio: 'ignore' }).unref(); };
+export const tell = (title, words) => { if (process.env.MCP_RELAY_SHOW_NOTHING) return console.error(words); spawn('osascript', ['-e', 'on run a', '-e', 'display dialog (item 2 of a) with title (item 1 of a) buttons {"OK"}', '-e', 'end run', title, words], { detached: true, stdio: 'ignore' }).unref(); };

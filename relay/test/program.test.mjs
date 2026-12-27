@@ -8,10 +8,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ORIGIN, ai, asker, device, madeUpApp, sockets, until } from './relays.mjs';
 import { createRelayClient } from '../client/mcp-relay.mjs';
 
-const PROGRAM = process.env.RELAY_PROGRAM ? [process.env.RELAY_PROGRAM] : [process.execPath, new URL('../self/main.mjs', import.meta.url).pathname], PORT = 40000 + process.pid % 10000, PAGE = PORT + 1;
+const PROGRAM = process.env.RELAY_PROGRAM ? [process.env.RELAY_PROGRAM] : [process.execPath, fileURLToPath(new URL('../self/main.mjs', import.meta.url))], PORT = 40000 + process.pid % 10000, PAGE = PORT + 1;
 async function run(folder, ...more) {
   const child = spawn(PROGRAM[0], [...PROGRAM.slice(1), 'run', '--port', String(PORT), '--page-port', String(PAGE), ...more], { env: { ...process.env, MCP_RELAY_FOLDER: folder, MCP_RELAY_WEB_ORIGINS: 'https://app.made-up.app' }, stdio: ['ignore', 'pipe', 'inherit'] });
   let said = ''; child.stdout.on('data', (d) => { said += d; }); await until(() => /^ready/m.test(said) || child.exitCode !== null, 10000); assert.equal(child.exitCode, null, said);
