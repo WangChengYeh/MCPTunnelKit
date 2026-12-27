@@ -49,7 +49,7 @@ Claude / ChatGPT / Codex  ──https /mcp──▶  relay  ◀──WebSocket�
 cd relay
 npm ci
 npm test                          # 對兩個家問同一批問題，全部是假資料
-npm run relay                     # 打開它印出來的設定頁（只有這台電腦看得到）
+npm run relay                     # 打開它印出來的設定頁，整串網址都要（只有這台電腦打得開）
 ```
 
 不用設定頁，前面自己有 https 網址：
@@ -71,7 +71,7 @@ node scripts/cloud-config.mjs products/yoga-3d-city.json --enrol open
 # 它會印出要執行的那一行；那一行才會真的放上去
 ```
 
-`--enrol closed` 時，只有知道邀請碼（`wrangler secret put INVITE`）的 App 拿得到 key，先給自己人試用這個。
+`--enrol closed` 時，只有知道邀請碼的 App 拿得到 key，先給自己人試用這個。設定邀請碼的那一行也會印出來。
 
 ## App 怎麼接
 
@@ -87,10 +87,12 @@ const line = createRelayClient({
   dispatcher: (request) => app.mcp(request),    // App 原本的 MCP
   onState: draw,
 });
-await line.enrol();          // Cloudflare；自己裝的用 line.pair(配對碼)
+if (!line.state().paired) await line.enrol();   // 只有第一次。自己裝的用 line.pair(配對碼)
 await line.on();
 const { code } = await line.code();             // 給使用者看，讓他輸入到登入頁
 ```
+
+網頁當 App 的那一端時，relay 要先認得那個網頁的來源，不然瀏覽器連不進去：寫在 `products/` 裡的 `webOrigins`；自己試的時候用環境變數 `MCP_RELAY_WEB_ORIGINS=http://localhost:5173`。原生 App 不用。
 
 `authorizeRequest` 回傳一句話，AI 就會照那一句告訴使用者為什麼不行。
 

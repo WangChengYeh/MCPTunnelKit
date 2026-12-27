@@ -28,7 +28,7 @@ export function createInAppRelay({ origin, app, store, dispatcher, authorizeRequ
     async ask({ method, url, headers, body, place }) {
       await ready;
       if (!authorized()) return { status: 503, headers: { 'retry-after': '60' }, body: '' };
-      const got = await handle(new Request(new URL(url, origin), { method, headers, ...(body && method !== 'GET' && method !== 'HEAD' ? { body } : {}) }), { ...home, place: placeOf(place) });
+      const got = await handle(new Request(new URL(url, origin), { method, headers, ...(body && method !== 'GET' && method !== 'HEAD' ? { body } : {}) }), { ...home, host: headers?.host, place: placeOf(place) });
       return { status: got.status, headers: Object.fromEntries(got.headers), body: await got.text() };
     },
     async code() { await ready; await device.said(line, { do: 'code' }); return seen.findLast((s) => s.code); },

@@ -45,18 +45,19 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
   const inFront = () => !documentImpl || documentImpl.visibilityState !== 'hidden';
   const state = () => ({ on, up, paired: Boolean(key), problem, ais: [...ais], relay: origin, mcp: `${origin}/mcp` });
   const changed = () => { try { onState(state()); } catch { /* the app's own */ } };
-  const store = async (value) => { key = value; await keep(value); };
+  const store = async (value) => { await keep(value); key = value; }; // kept first: a key that is used ends the one before
   const settle = (error, value) => { const it = wish; wish = null; if (it) { clearTimer(it.timer); if (error) it.fail(error); else it.done(value); } };
 
   function drop() {
     clearTimer(still); clearTimer(again); again = null;
     const was = line; line = null; up = false; ais = [];
     if (was) { was.onopen = was.onmessage = was.onerror = was.onclose = null; try { was.close(); } catch { /* never opened */ } }
-    settle(new RelayError(problem ?? 'offline'));
+    if (wish?.kind !== 'up') failed(); // who waits for it to come up still may
   }
-  function off(why = null) { on = false; problem = why; drop(); documentImpl?.removeEventListener('visibilitychange', front); windowImpl?.removeEventListener('pagehide', drop); windowImpl?.removeEventListener('online', now); changed(); }
+  const failed = () => settle(new RelayError(problem ?? 'offline'));
+  function off(why = null) { on = false; problem = why; drop(); failed(); documentImpl?.removeEventListener('visibilitychange', front); windowImpl?.removeEventListener('pagehide', drop); windowImpl?.removeEventListener('online', now); changed(); }
   /** The line broke, or never came up: once more, each time a little later. */
-  function broken() { problem = 'offline'; drop(); changed(); if (on && inFront()) again = setTimer(call, WAITS[Math.min(tries++, WAITS.length - 1)] * 1000); }
+  function broken() { problem = 'offline'; drop(); failed(); changed(); if (on && inFront()) again = setTimer(call, WAITS[Math.min(tries++, WAITS.length - 1)] * 1000); }
   function front() { if (!inFront()) { drop(); changed(); } else now(); }
   function now() { if (on && !up && inFront()) { tries = 0; call(); } }
 
@@ -64,6 +65,7 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
     if (!on || !key) return;
     if (!agreed()) return off();
     drop();
+    if (!inFront()) return; // front() calls once the app is
     let mine; try { mine = new WebSocketImpl(`${origin.replace(/^https/, 'wss')}/api/remote/web?device=${KEY.exec(key)[1]}`); } catch { return broken(); }
     line = mine; heardAt = steady();
     mine.onopen = () => send({ key }, mine); // its first word, never in the address: that would stand in logs
@@ -87,7 +89,7 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
     if (typeof data !== 'string' || bytes(data) > FRAME) return broken();
     const said = JSON.parse(data);
     if (said.refused === 'moved') return off('moved'); // another copy of the app has the line: taking it back would never end
-    if (said.refused) { await store(null); return off('key'); }
+    if (said.refused) { await store(null); return off(said.forgotten ? null : 'key'); }
     if (typeof said.id === 'string') return answer(said, mine);
     if (KEY.test(said.key ?? '') && said.key.split('.')[0] === key?.split('.')[0]) { await store(said.key); send({ do: 'has-key' }, mine); } // kept even if nobody waits any more: the one before ends now
     if (said.state) {
@@ -122,14 +124,15 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
     let may; try { may = authorizeRequest({ method, path, headers, rpc }); } catch { may = false; }
     if (may !== true) return no(typeof may === 'string' && may ? may : 'denied');
     working++;
+    let late; const over = new Promise((done) => { late = setTimer(() => done(over), left); }); // an answer that never comes keeps no place
     try {
-      const made = await dispatcher({ method, path, headers, body });
-      if (!live()) return;
+      const made = await Promise.race([dispatcher({ method, path, headers, body }), over]);
+      if (made === over || !live()) return;
       if (!Number.isInteger(made?.status) || made.status < 200 || made.status > 599 || typeof made.body !== 'string') return no('broken');
       const whole = { status: made.status, type: made.type || 'application/json', body: made.body };
       if (bytes(JSON.stringify(whole)) > FRAME - 100) return no('big');
       reply(whole);
-    } catch { if (live()) no('broken'); } finally { working--; }
+    } catch { if (live()) no('broken'); } finally { clearTimer(late); working--; }
   }
 
   function ask(kind, value) {

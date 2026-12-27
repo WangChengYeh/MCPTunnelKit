@@ -53,14 +53,28 @@ func (t *callbackTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The native handler is contractually bounded; no goroutine is abandoned
-	// or reissued when a side-effecting operation's outcome is uncertain.
-	answer, err := t.handler.Handle(string(request))
-	if err != nil {
-		return nil, errors.New("callback_failed")
+	// Never asked again when a side-effecting operation's outcome is uncertain.
+	// The person may stop while the app still works on it (a page in the
+	// background may never answer): then nobody waits for it, and its answer is
+	// dropped. The native handler is bounded, so the goroutine ends.
+	type handled struct {
+		answer string
+		err    error
 	}
-	if err := r.Context().Err(); err != nil {
-		return nil, err
+	done := make(chan handled, 1)
+	go func() {
+		answer, err := t.handler.Handle(string(request))
+		done <- handled{answer, err}
+	}()
+	var answer string
+	select {
+	case <-r.Context().Done():
+		return nil, r.Context().Err()
+	case got := <-done:
+		if got.err != nil {
+			return nil, errors.New("callback_failed")
+		}
+		answer = got.answer
 	}
 	var data callbackResponse
 	if len(answer) > 8*1024*1024 || json.Unmarshal([]byte(answer), &data) != nil || data.Status < 200 || data.Status > 599 {

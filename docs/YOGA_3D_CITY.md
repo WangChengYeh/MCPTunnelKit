@@ -55,6 +55,8 @@ npx wrangler dev --port 8787 --var ENROL:open --var ORIGIN:http://127.0.0.1:8787
 MCP_RELAY_TEST=1 MCP_RELAY_FOLDER=/tmp/relay node self/main.mjs run --port 47810 --at http://127.0.0.1:47810 --pair
 ```
 
+測網頁版時，前面那一行加 `--var WEB_ORIGINS:http://localhost:5173`，後面那一行加 `MCP_RELAY_WEB_ORIGINS=http://localhost:5173`，換成你開網頁的那個來源。
+
 模擬器連印出來的那個網址，要一個字都不差：relay 只收 `Host` 是自己網址的請求，配對的證明裡也有它。`http://127.0.0.1` 只有這樣測試時才行，App 給使用者填網址的地方仍然只收 `https`。
 
 ## 驗收

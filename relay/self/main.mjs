@@ -73,8 +73,11 @@ async function run() {
   mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
   writeFileSync(join(FOLDER, 'page.json'), JSON.stringify({ url: page.url, pid: process.pid }), { mode: 0o600 });
   console.log(`ready page ${new URL(page.url).host}`);
-  for (let wait = 5; kept.way && !now.relay; wait = Math.min(wait * 2, 300)) { // at login the network may not be there yet
-    try { await turn.catch(() => {}); if (!now.relay) await connect(kept.way); } catch { await new Promise((r) => setTimeout(r, wait * 1000)); }
+  if (process.stdout.isTTY) console.log(`設定頁（只有這台電腦打得開）：${page.url}`); // it holds the page's secret: to the person, not to a log
+  for (let wait = 5; ;) { // at login the network may not be there yet, and it may go while somebody changes the address
+    await turn.catch(() => {});
+    if (kept.way && !now.relay) { try { await connect(kept.way); wait = 5; } catch { wait = Math.min(wait * 2, 300); } }
+    await new Promise((r) => setTimeout(r, wait * 1000));
   }
 }
 

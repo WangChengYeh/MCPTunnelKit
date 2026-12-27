@@ -303,7 +303,7 @@ export class Device {
 }
 
 // ---- what is asked over https ----
-/** home: { origin: 'https://…', app: { name, consent }, enrol: 'open' | 'closed' | 'pair', invite, webOrigins: [], place: who asks ('' when it cannot be told),
+/** home: { origin: 'https://…', host: where a Request cannot carry it (a browser's drops Host), app: { name, consent }, enrol: 'open' | 'closed' | 'pair', invite, webOrigins: [], place: who asks ('' when it cannot be told),
  *          device(id) → a Device (or a stub of one), take(digest) → the id that code was given to, once; often(kind, place) → true when it is too often;
  *          line(id, hello) → the Response that takes the device's WebSocket; pairing: Pairing (enrol 'pair') } */
 export async function handle(request, home) {
@@ -312,7 +312,7 @@ export async function handle(request, home) {
   const answer = (status, body = '', type = 'application/json; charset=utf-8', headers = {}) => new Response(method === 'HEAD' || status === 204 ? null : typeof body === 'string' ? body : JSON.stringify(body), {
     status, headers: { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', ...page, ...headers } });
   const only = (allow) => answer(405, { error: allow }, undefined, { allow });
-  if (request.headers.get('host')?.toLowerCase() !== new URL(origin).host) return answer(404, { error: 'not found' });
+  if ((home.host ?? request.headers.get('host'))?.toLowerCase() !== new URL(origin).host) return answer(404, { error: 'not found' });
 
   if (path === '/healthz') return answer(200, { ok: true });
   if (path === '/.well-known/oauth-protected-resource' || path === '/.well-known/oauth-protected-resource/mcp') return method !== 'GET' ? only('GET') : answer(200, { resource, authorization_servers: [origin], scopes_supported: [SCOPES[0]], bearer_methods_supported: ['header'], resource_name: home.app.name });
