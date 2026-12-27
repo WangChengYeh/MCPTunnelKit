@@ -3,7 +3,7 @@ import http from 'node:http';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { WebSocketServer } from 'ws';
-import { Counts, Device, Pairing, RULES, handle, placeOf, placesOf } from '../core.mjs';
+import { Asks, Counts, Device, Pairing, RULES, handle, placeOf, placesOf } from '../core.mjs';
 
 /** One JSON file, written whole, one write after another. */
 export async function openFile(path) {
@@ -31,18 +31,18 @@ export function createRelay({ origin, app, file, webOrigins = [], rules = RULES,
     if (kept.origin !== origin) Object.assign(kept, { origin, devices: {} }); // another address: every key and login was for the one before
     for (const [id, { used }] of Object.entries(kept.devices)) if (used + rules.keyLasts < Date.now()) delete kept.devices[id];
   };
-  const pairing = new Pairing({ origin, rules });
+  const pairing = new Pairing({ origin, rules }), asks = new Asks({ rules, devices: () => Object.keys(kept.devices ?? {}).filter((id) => kept.devices[id].asks).map(device) });
   const save = async () => { await file.save(kept); changed(); };
-  const device = (id) => {
+  function device(id) {
     if (devices.has(id)) return devices.get(id);
-    const made = new Device({ id, rules, url: `${origin}/mcp`, kept: kept.devices[id],
+    const made = new Device({ id, rules, asks, url: `${origin}/mcp`, kept: kept.devices[id],
       save: (value) => { kept.devices[id] = value; devices.set(id, made); return save(); },
       publish: async (code, until) => { for (const [c, x] of codes) if (x.until < Date.now()) codes.delete(c); return !codes.has(code) && Boolean(codes.set(code, { id, until })); },
       forgotten: () => { delete kept.devices[id]; devices.delete(id); return save(); } });
     if (kept.devices[id]) devices.set(id, made); // an id nobody has leaves nothing behind
     return made;
-  };
-  const home = { origin, app, enrol, invite, webOrigins, pairing, device, often: (kind, place) => counts.often(kind, place),
+  }
+  const home = { origin, app, enrol, invite, webOrigins, pairing, asks, device, often: (kind, place) => counts.often(kind, place),
     take(code) { const found = codes.get(code); codes.delete(code); return found && found.until >= Date.now() ? found.id : null; } };
 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: rules.frame, perMessageDeflate: false });
@@ -105,7 +105,7 @@ export function createRelay({ origin, app, file, webOrigins = [], rules = RULES,
     if (known) join();
   }
 
-  return { server, home, pairing, device,
+  return { server, home, pairing, asks, device,
     list: () => Object.entries(kept.devices).map(([id, value]) => ({ id, name: value.name, here: Boolean(devices.get(id)?.line), used: value.used, ais: device(id).ais() })),
     listen: (port = 0) => new Promise((done, fail) => { server.once('error', fail); server.listen(port, '127.0.0.1', () => { server.off('error', fail); tidy(); done(server.address().port); }); }),
     close: () => new Promise((done) => { for (const ws of lines) ws.terminate(); server.close(done); server.closeAllConnections?.(); }) };

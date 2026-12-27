@@ -63,17 +63,29 @@ authtoken 像密碼一樣，只貼在這台電腦的設定頁，不要傳給別�
 
 1. 在設定頁按「顯示配對碼」，10 分鐘內要用掉。
 2. 手機打開 App，在選單的「AI 模式」選「雲端 AI」，再選「個人中轉站」。
-3. 把設定頁上的網址和配對碼整串填進去，按「連上」。
+3. 按「掃 QR code」，對著設定頁上的圖。掃一次就連上，不用打字。
+
+App 裡沒有「掃 QR code」的話，是比較舊的版本：把設定頁上的網址和配對碼整串填進去，按「連上」。
 
 配對只要做一次。配對碼只給你自己的手機，別人叫你傳給他，不要給。
 
 ## 5. 讓 AI 連上
 
-1. 在 Claude 或 ChatGPT 新增自訂連接器，網址填設定頁第 3 格的那一個，最後面有 `/mcp`。
+1. 在設定頁第 3 格按「加到 Claude」。Claude 的新增畫面會打開，名字和網址都填好了，看過再按新增和連接。用 ChatGPT 或別的 AI 時，按「複製網址」，自己新增連接器貼上，最後面有 `/mcp`。
 2. AI 會打開登入頁。用 ngrok 的免費網址時，會先看到 ngrok 的提醒頁，按「Visit Site」。
-3. 在手機 App 按「登入碼」，把它輸入登入頁。
+3. 登入頁上有一個數字，手機的 App 會問「允許 Claude 操作？」，按一樣的數字就好。登入頁自己會繼續。
+
+用同一支手機登入時：記住登入頁上的數字，打開 App 按它，再回到登入頁。手機沒有問的話，在登入頁按「改用登入碼」，再把 App 的「登入碼」輸入進去。
+
+不是你開始的登入，按「不是我」。
+
+登入頁說「連接器的網址不對」時，是 AI 裡存著舊的網址：把那個連接器刪掉，再按一次「加到 Claude」。
 
 App 要留在畫面上，AI 才連得到。電腦睡著或關機時也連不到。
+
+## 換新版
+
+下載新的那一個，照第 2 步打開一次就好。網址、配對過的手機和登入過的 AI 都會留著，不用再掃一次。版本寫在下載的檔名裡。
 
 ## 移除
 
@@ -86,10 +98,11 @@ Claude 或 ChatGPT 裡的連接器要自己刪。ngrok 的帳戶不受影響。
 
 ## 哪些試過，哪些還沒有
 
-2026-12-27，0.3.0 版：
+2026-12-27，0.4.0 版：
 
 - **試過：** 在 GitHub 的 Windows 和 Linux（一般和 ARM）電腦上，用真的下載檔走過打開、自動啟動的設定、當掉後自己再開、換新版、移除，最後什麼都沒留下。貼一個假的 authtoken，ngrok 有回答不認得。
-- **還沒試過：** 真的 ngrok 帳戶、跟真的手機配對、系統跳出來的警告畫面、真的重新登入電腦。
+- **上一版（0.3.0）在一台 Mac 上試過：** 真的 ngrok 網址，跟真的 Android 手機配對，真的 Claude 用登入碼登入並操作 App。
+- **還沒試過：** 用真的手機掃 QR、按數字登入、「加到 Claude」；在 Windows 和 Linux 上用真的 ngrok 帳戶；系統跳出來的警告畫面；真的重新登入電腦。
 
 ---
 
@@ -158,17 +171,29 @@ A free account has one address. If another program is using it, the settings pag
 
 1. On the settings page, click “Show a pairing code”. Use it within 10 minutes.
 2. Open the app on your phone. In the menu, under “AI mode”, choose the cloud AI, then “Personal relay”.
-3. Enter the address and the pairing code from the settings page together, and tap “Connect”.
+3. Tap “Scan QR code” and point the phone at the picture on the settings page. One scan connects it, with nothing to type.
+
+If the app has no “Scan QR code”, it is an older version: enter the address and the pairing code from the settings page together, and tap “Connect”.
 
 You pair only once. The pairing code is only for your own phone. Don’t give it to anybody who asks for it.
 
 ## 5. Connect the AI
 
-1. In Claude or ChatGPT, add a custom connector with the address in part 3 of the settings page. It ends in `/mcp`.
+1. In part 3 of the settings page, click “Add to Claude”. Claude’s form opens with the name and the address filled in. Look at it, then add and connect it there. With ChatGPT or another AI, click “Copy the address”, add a connector there yourself and paste it. It ends in `/mcp`.
 2. The AI opens a sign-in page. With a free ngrok address you see ngrok’s own notice first: click “Visit Site”.
-3. Tap “Sign-in code” in the app on your phone and type that code on the sign-in page.
+3. The sign-in page shows a number, and the app on your phone asks whether to let Claude operate it. Tap the same number. The sign-in page goes on by itself.
+
+If you are signing in on that same phone: remember the number on the sign-in page, open the app, tap it, and go back to the sign-in page. If the phone does not ask, choose “Use a sign-in code instead” on the sign-in page and type the “Sign-in code” from the app.
+
+If you did not start the sign-in, tap “This wasn’t me”.
+
+If the sign-in page says that the connector’s address is wrong, the AI still has an old address: remove that connector and click “Add to Claude” again.
 
 The app has to stay on the screen for the AI to reach it. It cannot be reached while the computer sleeps or is off.
+
+## Get a newer version
+
+Download the new one and open it once, as in step 2. The address, the phones you paired and the AIs that signed in all stay, so there is nothing to scan again. The version is in the name of the download.
 
 ## Remove it
 
@@ -181,7 +206,8 @@ Delete the connector in Claude or ChatGPT yourself. Your ngrok account is not to
 
 ## What has been tried, and what has not
 
-Version 0.3.0, on December 27, 2026:
+Version 0.4.0, on December 27, 2026:
 
 - **Tried:** with the real download files, on GitHub’s Windows and Linux (ordinary and ARM) computers: opening it, the setting for the automatic start, coming back after a crash, a newer version over it, and removing it, with nothing left behind. With a made-up authtoken, ngrok answered that it does not know it.
-- **Not tried yet:** a real ngrok account, pairing with a real phone, the warnings that the systems show, and logging in to the computer again.
+- **Tried with the version before (0.3.0) on a Mac:** a real ngrok address, pairing with a real Android phone, and the real Claude signing in by a sign-in code and operating the app.
+- **Not tried yet:** scanning the QR code, signing in by the number and “Add to Claude” with a real phone; a real ngrok account on Windows and Linux; the warnings that the systems show; and logging in to the computer again.

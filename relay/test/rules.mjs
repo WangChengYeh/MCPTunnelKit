@@ -102,6 +102,14 @@ export const rules = (kind, more = () => {}) => describe(kind.name, { concurrenc
     assert.match(good.headers.get('content-security-policy'), /default-src 'none'.*form-action 'self' https:\/\/claude\.ai;.*frame-ancestors 'none'/);
   });
 
+  test('an address of before: a page says so, shows only the right one, and leads nowhere else', async () => {
+    const ask = asker(relay), page = async (who, accept = 'zh-TW') => { const got = await ask(`/oauth/authorize?${query(who, { resource: `${ORIGIN}/web/mcp?"><b>call-this-number` })}`, { headers: { 'accept-language': accept } }); return { status: got.status, html: await got.text(), to: got.headers.get('location') }; };
+    const zh = await page(CLAUDE); assert.equal(zh.status, 400); assert.equal(zh.to, null); assert.match(zh.html, /連接器的網址不對/); assert.ok(zh.html.includes(`<code>${ORIGIN}/mcp</code>`)); assert.doesNotMatch(zh.html, /call-this-number|web\/mcp|<form|<script/);
+    assert.ok(zh.html.includes(`connectorUrl=${encodeURIComponent(`${ORIGIN}/mcp`)}`)); assert.match(zh.html, /href="https:\/\/claude\.ai\/api\/mcp\/auth_callback\?error=invalid_target/);
+    const en = await page(CHATGPT, 'en'); assert.match(en.html, /address is wrong/); assert.doesNotMatch(en.html, /Add to Claude|[\u3400-\u9fff]/);
+    assert.equal((await ask(`/oauth/authorize?${query({ ...CLAUDE, redirect_uri: 'https://evil.app/' }, { resource: 'x' })}`)).status, 400);
+  });
+
   test('AIs on the web and programs on a computer may sign up; others not', async () => {
     const ask = asker(relay), up = async (uris, name) => { const got = await ask('/oauth/register', j({ redirect_uris: uris, client_name: name })); return { status: got.status, ...(await got.json()) }; };
     assert.equal((await up([CLAUDE.redirect_uri])).client_id, 'claude'); assert.equal((await up([CHATGPT.redirect_uri])).client_id, 'chatgpt');

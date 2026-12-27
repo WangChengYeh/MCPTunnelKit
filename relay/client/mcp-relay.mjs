@@ -3,6 +3,7 @@
 //   hosted   the address is built into the app; any copy of the app gets a key of its own there (enrol)
 //   own      the person installed a relay and gives its address and code (pair); it is trusted only after it showed that it knows the code
 import { hmac, typed } from './words.mjs';
+export { addToClaude } from './words.mjs';
 
 const WAITS = [1, 2, 5, 10, 30], STILL = 25000, SILENT = 60000, ANSWER = 25000, TOGETHER = 8, BODY = 64 << 10, FRAME = 4 << 20;
 const LATE = Symbol('late');
@@ -31,27 +32,33 @@ export function readInvitation(words) {
   return { ...checkAddress(at), code };
 }
 
-/** at: the relay's origin. key: what keep() was last given for this very origin, or null. keep(key | null). authorized(): the person has this on, now.
+/** onAsks([{ id, ai, local, back, numbers }]): the logins that wait for the person's tap, all of them each time one comes or goes: the app shows the first, with
+ *  its three numbers and "not me", and answers with allow(id, number) or refuse(id). Without onAsks nobody is asked, and login codes are the only way.
+ *  at: the relay's origin. key: what keep() was last given for this very origin, or null. keep(key | null). authorized(): the person has this on, now.
  *  authorizeRequest({ method, path, headers, rpc }): true, or why not, in a sentence for the AI. dispatcher(request) → { status, type, body }.
  *  WebView or page: every address but `at` is out of reach of this. */
-export function createRelayClient({ at, key = null, keep, authorized, authorizeRequest, dispatcher, onState = () => {}, name = '', words = {},
+export function createRelayClient({ at, key = null, keep, authorized, authorizeRequest, dispatcher, onState = () => {}, onAsks = null, name = '', words = {},
   WebSocketImpl = globalThis.WebSocket, fetchImpl = (...a) => globalThis.fetch(...a), documentImpl = globalThis.document, windowImpl = globalThis.window,
   steady = () => performance.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = (id) => clearTimeout(id) }) {
   const { origin } = checkAddress(at);
   for (const f of [keep, authorized, authorizeRequest, dispatcher]) if (typeof f !== 'function') throw new TypeError('keep, authorized, authorizeRequest and dispatcher are needed');
   const say = { denied: '使用者沒有開放這件事。 The person has not allowed this.', expired: '這件事等太久，沒有做。再問一次。 This waited too long and was not done. Ask again.', busy: 'App 還在做前面幾件事。等幾秒再試一次。 The app is still busy with what was asked before. Try again in a few seconds.', broken: 'App 做這件事時出錯了。 Something went wrong in the app.', big: 'App 的回答太大，傳不過去。 The answer of the app is too big to pass on.', ...words };
   let on = false, line = null, up = false, tries = 0, again = null, still = null, heardAt = 0, clock = null, problem = null, ais = [], working = 0, wish = null;
-  const seen = new Map();
+  const seen = new Map(), asks = new Map(), answers = new Map();
   const agreed = () => { try { return authorized() === true; } catch { return false; } };
   const inFront = () => !documentImpl || documentImpl.visibilityState !== 'hidden';
   const state = () => ({ on, up, paired: Boolean(key), problem, ais: [...ais], relay: origin, mcp: `${origin}/mcp` });
   const changed = () => { try { onState(state()); } catch { /* the app's own */ } };
+  const askedNow = () => { try { onAsks?.([...asks.values()].map(({ gone, ...it }) => it)); } catch { /* the app's own */ } };
+  const over = (id) => { const it = asks.get(id); if (!it) return; clearTimer(it.gone); asks.delete(id); askedNow(); };
   const store = async (value) => { await keep(value); key = value; }; // kept first: a key that is used ends the one before
   const settle = (error, value) => { const it = wish; wish = null; if (it) { clearTimer(it.timer); if (error) it.fail(error); else it.done(value); } };
 
   function drop() {
     clearTimer(still); clearTimer(again); again = null;
     const was = line; line = null; up = false; ais = [];
+    for (const { fail, timer } of answers.values()) { clearTimer(timer); fail(new RelayError('offline')); } answers.clear();
+    if (asks.size) { for (const it of asks.values()) clearTimer(it.gone); asks.clear(); askedNow(); } // the relay sends again what still waits
     if (was) { was.onopen = was.onmessage = was.onerror = was.onclose = null; try { was.close(); } catch { /* never opened */ } }
     if (wish?.kind !== 'up') failed(); // who waits for it to come up still may
   }
@@ -98,8 +105,21 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
       ais = Array.isArray(said.state.ais) ? said.state.ais.filter((a) => typeof a === 'string') : [];
       if (Number.isFinite(said.state.now)) clock = { relay: said.state.now, here: steady() }; // the relay's clock: this device's own may be minutes off
       const first = !up; up = true; tries = 0; problem = null; changed();
+      if (first && onAsks && said.state.asks === true) send({ do: 'asks' }, mine); // each time it is back; an older relay does not know the word
       if (first && wish?.kind === 'up') settle(null, state());
       if (wish?.kind === 'new-key' && said.key) settle(null, state()); else if (wish?.kind === 'drop' && said.done === 'drop') settle(null, state());
+    }
+    if (onAsks && said.ask) {
+      const { id, ai, local, back, numbers, lasts } = said.ask;
+      if (typeof id !== 'string' || !Array.isArray(numbers) || numbers.length !== 3 || !numbers.every((n) => Number.isInteger(n) && n > 9 && n < 100)) return;
+      clearTimer(asks.get(id)?.gone);
+      asks.set(id, { id, ai: String(ai).slice(0, 40), local: local === true, back: String(back).slice(0, 100), numbers: [...numbers], gone: setTimer(() => over(id), Math.min(Number(lasts) || 300, 600) * 1000) });
+      askedNow();
+    }
+    if (said.asked) {
+      const it = answers.get(said.asked.id); answers.delete(said.asked.id);
+      if (it) { clearTimer(it.timer); it.done(String(said.asked.said)); }
+      over(said.asked.id);
     }
     if (typeof said.code === 'string' && wish?.kind === 'code') settle(null, { code: said.code, lasts: Number(said.lasts) || 300 });
     if (said.error && wish) settle(new RelayError('often'));
@@ -141,6 +161,12 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
     if (wish) return Promise.reject(new RelayError('busy'));
     return new Promise((done, fail) => { wish = { kind, done, fail, timer: setTimer(() => settle(new RelayError('slow')), 10000) }; send(value); });
   }
+  /** → 'yes' (in), 'no', 'wrong' (another number: that login has to begin again) or 'over' (too late, or answered elsewhere) */
+  function answerAsk(id, value) {
+    if (!up) return Promise.reject(new RelayError('offline'));
+    if (!asks.has(id) || answers.has(id)) return Promise.resolve('over');
+    return new Promise((done, fail) => { answers.set(id, { done, fail, timer: setTimer(() => { answers.delete(id); fail(new RelayError('slow')); }, 10000) }); send({ ...value, id }); });
+  }
   async function post(path, value) {
     let r; try {
       r = await fetchImpl(origin + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(/\.ngrok(-free)?\.(app|dev)$/.test(new URL(origin).hostname) ? { 'ngrok-skip-browser-warning': '1' } : {}) },
@@ -178,6 +204,8 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
     },
     off: () => off(),
     code: () => ask('code', { do: 'code' }),
+    allow: (id, number) => answerAsk(id, { do: 'allow', number }),
+    refuse: (id) => answerAsk(id, { do: 'refuse' }),
     newKey: () => ask('new-key', { do: 'new-key' }),
     drop: (ai) => ask('drop', { do: 'drop', ai }),
     /** Everything the relay keeps of this device goes, and the key here too. */
