@@ -29,6 +29,6 @@ node scripts/pack.mjs --product products/yoga-3d-city.json --os windows         
 
 ## 3. 公開（要他說可以）
 
-每個檔案連它的 `.sha256` 一起放上 GitHub 的 release，標籤用 `relay/package.json` 的版本，例如 `relay-v0.3.0`。放上去之後，從 [下載頁](https://github.com/WangChengYeh/MCPTunnelKit/releases/latest) 真的下載一次再打開，再把網址交給 App 的選單。
+Windows 和 Linux 一行就好：`relay/scripts/release.sh publish`，從 main 打包、放上 GitHub 的 release、再下載回來比對（不加 `publish` 只打包給你看）。說明文字在 `docs/releases/`。Mac 的檔案連它的 `.sha256` 用 `gh release upload` 加進同一個 release。放上去之後，從 [下載頁](https://github.com/WangChengYeh/MCPTunnelKit/releases/latest) 真的下載一次再打開，再把網址交給 App 的選單。
 
 Windows 的簽章要另外買，現在不買：會出現「Windows 已保護您的電腦」，安裝說明裡寫了怎麼辦。
