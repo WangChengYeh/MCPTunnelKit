@@ -1,12 +1,12 @@
 // The Mac's part: one double click puts the app in the user's own Applications folder, starts it at login, and opens its page. No password is asked:
 // nothing outside this user's own folder is touched. remove() takes all of it away again.
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
+import { call, started } from './place.mjs';
 import { Said } from './words.mjs';
 
-const call = (...args) => new Promise((done) => { execFile(args[0], args.slice(1), (error, out) => done({ ok: !error, out: String(out) })); });
 const xml = (value) => String(value).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 export const places = (product, home = homedir()) => ({ app: join(home, 'Applications', `${product.title}.app`), agent: join(home, 'Library/LaunchAgents', `${product.id}.plist`) });
 
@@ -46,9 +46,8 @@ export async function install({ product, folder, pageUrl, program = process.exec
     const domain = `gui/${userInfo().uid}`;
     if (!(await call('launchctl', 'bootstrap', domain, plist)).ok) { await new Promise((r) => setTimeout(r, 1500)); if (!(await call('launchctl', 'bootstrap', domain, plist)).ok) throw new Said('沒辦法設定登入時啟動', 'It could not be set to start at login'); }
   }
-  for (let i = 0; i < 50 && !pageUrl(); i++) await new Promise((r) => setTimeout(r, 200));
-  if (!pageUrl()) throw new Said('個人中轉站沒有啟動，重新打開一次', 'The personal relay did not start. Open it again');
-  if (!process.env.MCP_RELAY_SHOW_NOTHING) await call('open', pageUrl());
+  const url = await started(pageUrl);
+  if (!process.env.MCP_RELAY_SHOW_NOTHING) await call('open', url);
 }
 
 export async function remove({ product, folder }) {

@@ -21,7 +21,9 @@ export async function ask(url, wish) {
 }
 export async function quit(pageUrl) { if (await ask(pageUrl(), 'quit')) for (let i = 0; i < 50 && await ask(pageUrl()); i++) await wait(200); }
 export async function started(pageUrl) {
-  for (let i = 0; i < 100; i++) { if (await ask(pageUrl())) return pageUrl(); await wait(200); }
+  for (const until = Date.now() + 75000; Date.now() < until;) { // the first time a system may look through the whole file first: an Intel Mac took more than 10 seconds
+    if (await ask(pageUrl())) return pageUrl(); await wait(200);
+  }
   throw new Said('個人中轉站沒有啟動，重新打開一次', 'The personal relay did not start. Open it again');
 }
 

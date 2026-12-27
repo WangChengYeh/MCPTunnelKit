@@ -16,11 +16,11 @@ const here = { darwin: mac, win32: windows }[os] ?? linux, at = here.places(prod
 const its = [at.app, at.place, at.agent, at.unit, at.login, at.menu, at.link, folder].filter(Boolean), env = { ...process.env, MCP_RELAY_SHOW_NOTHING: '1' };
 const quiet = (...a) => { try { return execFileSync(a[0], a.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
 const systemd = os === 'linux' && Boolean(quiet('systemctl', '--user', 'show-environment'));
-const must = (ok, what) => { if (ok) return console.log(`ok   ${what}`); console.log(`FAILED ${what}`); for (const x of its) console.log(existsSync(x) ? 'there' : 'not there', x); process.exit(1); };
+const must = (ok, what) => { if (ok) return console.log(`ok   ${what}`); console.log(`FAILED ${what}`); for (const x of its) console.log(existsSync(x) ? 'there' : 'not there', x); if (os === 'darwin') console.log(login().slice(0, 3000)); process.exit(1); };
 const until = async (is, seconds = 40) => { for (let i = 0; i < seconds * 4; i++) { if (await is()) return true; await wait(250); } return false; };
 const page = () => { try { return JSON.parse(readFileSync(join(folder, 'page.json'), 'utf8')); } catch { return {}; } }, answers = async () => Boolean(await ask(page().url));
 const said = join(tmpdir(), `said-${process.pid}`); // a file: a pipe would stay open for as long as what was started lives
-const open = (what, ...args) => { const to = openSync(said, 'w'), { status, error } = spawnSync(what, args, { env, stdio: ['ignore', to, to], timeout: 90000 }); closeSync(to); if (status !== 0) console.log(status, error ?? '', readFileSync(said, 'utf8')); rmSync(said, { force: true }); return status === 0; };
+const open = (what, ...args) => { const to = openSync(said, 'w'), { status, error } = spawnSync(what, args, { env, stdio: ['ignore', to, to], timeout: 120000 }); closeSync(to); if (status !== 0) console.log(status, error ?? '', readFileSync(said, 'utf8')); rmSync(said, { force: true }); return status === 0; };
 const RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', LISTED = `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${product.id}`;
 const login = () => ({ darwin: () => quiet('launchctl', 'print', `gui/${process.getuid?.()}/${product.id}`), win32: () => quiet('reg.exe', 'query', RUN, '/v', product.id) }[os] ?? (() => (systemd ? /^enabled/.test(quiet('systemctl', '--user', 'is-enabled', at.service)) : existsSync(at.login))))();
 const all = (url, wish) => fetch(new URL('/do', url), { method: 'POST', headers: { 'x-pass': url.split('#')[1] }, body: JSON.stringify(wish) }).then((r) => r.json());
