@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ORIGIN, ai, asker, device, madeUpApp, sockets, until } from './relays.mjs';
+import about from '../package.json' with { type: 'json' };
 import { createRelayClient } from '../client/mcp-relay.mjs';
 
 const PROGRAM = process.env.RELAY_PROGRAM ? [process.env.RELAY_PROGRAM] : [process.execPath, fileURLToPath(new URL('../self/main.mjs', import.meta.url))], PORT = 40000 + process.pid % 10000, PAGE = PORT + 1;
@@ -42,6 +43,7 @@ test('its page: only for who opened it, and never through the tunnel', async () 
   if (process.platform !== 'win32') assert.equal(statSync(join(folder, 'page.json')).mode & 0o777, 0o600);
   const first = await page('/'); assert.equal(first.status, 200); assert.ok(!first.text.includes(pass)); assert.match(first.headers['content-security-policy'], /default-src 'none'/);
   for (const more of [{}, { pass: 'x' }, { pass, headers: { host: 'evil.app' } }, { pass, headers: { host: `localhost:${PAGE}` } }, { pass, headers: { origin: 'https://evil.app' } }]) assert.equal((await page('/state', more)).status, 403);
+  const used = (await page('/licenses')).text; for (const name of Object.keys(about.dependencies)) assert.ok(used.includes(name), name);
   assert.match((await say({ do: 'own', at: 'http://made-up.app' })).wrong, /https/); assert.match((await say({ do: 'ngrok', token: 'x' })).wrong, /authtoken/);
   for (const [accept, lang] of [['en-GB,en;q=0.9', 'en'], ['zh-TW,en;q=0.5', 'zh-Hant']]) for (const at of ['/', '/page.js', '/state']) { // the whole page in one language
     const { text } = await page(at, { pass, headers: { 'accept-language': accept } }); if (at === '/') assert.ok(text.includes(`lang="${lang}"`)); if (lang === 'en') assert.doesNotMatch(text, /[\u3400-\u9fff]/, at); assert.doesNotMatch(text, /undefined/, at);

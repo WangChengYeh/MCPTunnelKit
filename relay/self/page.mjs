@@ -3,6 +3,7 @@
 import http from 'node:http';
 import qrcode from 'qrcode-generator';
 import { english, secret } from '../core.mjs';
+import licenses from './licenses.mjs';
 import { LIVE, PAGE, wordsOf } from './words.mjs';
 
 export async function createPage({ product, port, relayPort, now, kept, connect, shown, quit, remove }) {
@@ -33,6 +34,7 @@ export async function createPage({ product, port, relayPort, now, kept, connect,
     if (req.headers.host !== new URL(origin).host || (req.headers.origin && req.headers.origin !== origin)) return send(403, '{}');
     if (req.method === 'GET' && req.url === '/') return send(200, HTML(product, relayPort, PAGE[say]), 'text/html; charset=utf-8');
     if (req.method === 'GET' && req.url === '/page.js') return send(200, SCRIPT(LIVE[say]), 'text/javascript; charset=utf-8');
+    if (req.method === 'GET' && req.url === '/licenses') return send(200, licenses, 'text/plain; charset=utf-8');
     if (req.headers['x-pass'] !== pass) return send(403, '{}');
     if (req.method === 'GET' && req.url === '/state') return send(200, JSON.stringify(state(say)));
     if (req.method !== 'POST' || req.url !== '/do') return send(404, '{}');
@@ -67,7 +69,7 @@ input,button{font:inherit;padding:.6rem .9rem;border-radius:10px;border:1px soli
 <div id="code" hidden><p>${t.scan(app)}</p><div class="row"><img id="qr" alt="${t.qr}"><div><p class="code" id="letters"></p><p class="soft" id="left"></p><button id="copy">${t.copyPair}</button> <button class="plain" id="stop">${t.stop}</button></div></div><p class="soft">${t.care}</p></div></section>
 <section id="devices" hidden><h2>${t.devices}</h2><ul id="list"></ul></section>
 <section id="ai" hidden><h2>${t.ai}</h2><p>${t.aiHow}</p><p><code id="mcp"></code> <button id="copymcp">${t.copy}</button></p><p class="soft">${t.aiCode}</p></section>
-<section><h2>${t.know}</h2><p class="soft">${t.about}</p><button class="plain" id="remove">${t.remove}</button><div id="sure" hidden><p>${t.sure}</p><div class="row"><button id="yes" class="bad">${t.yes}</button><button id="no">${t.no}</button></div></div><p id="bye" hidden>${t.bye}</p></section>
+<section><h2>${t.know}</h2><p class="soft">${t.about} <a href="/licenses" target="_blank" rel="noreferrer">${t.licenses}</a></p><button class="plain" id="remove">${t.remove}</button><div id="sure" hidden><p>${t.sure}</p><div class="row"><button id="yes" class="bad">${t.yes}</button><button id="no">${t.no}</button></div></div><p id="bye" hidden>${t.bye}</p></section>
 <script src="/page.js"></script></html>`;
 
 const SCRIPT = (t) => `const t=${JSON.stringify(t)},$=(id)=>document.getElementById(id),show=(id,on)=>{$(id).hidden=!on};

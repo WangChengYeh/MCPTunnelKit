@@ -30,7 +30,7 @@
 
 1. 點兩下下載的 zip，會出現「Yoga 3D City Relay」。
 2. 點兩下它。Mac 問「確定要打開嗎」時，按「打開」。
-3. 它會放進你自己的「應用程式」檔案夾，設定頁跟著打開。
+3. 它會放進你自己的「應用程式」檔案夾，設定頁跟著打開。第一次可能要等一分鐘。
 
 如果 Mac 說「無法驗證開發者」或「無法檢查是否含有惡意軟體」：按「完成」，打開「系統設定」>「隱私權與安全性」，往下捲，按「強制打開」，再打開一次。只對你從上面那個下載頁拿到的檔案這樣做。
 
@@ -94,7 +94,10 @@ Claude 或 ChatGPT 裡的連接器要自己刪。ngrok 的帳戶不受影響。
 
 ## 哪些試過，哪些還沒有
 
-@@ZH@@
+2026-12-27，0.3.0 版：
+
+- **試過：** 在 GitHub 的 Windows、Linux（一般和 ARM）、Mac（Apple 晶片和 Intel）電腦上，用真的下載檔走過打開、自動啟動的設定、當掉後自己再開、換新版、移除，最後什麼都沒留下。貼一個假的 authtoken，ngrok 有回答不認得。
+- **還沒試過：** 真的重新登入電腦、三種電腦跳出來的警告畫面、真的 ngrok 帳戶、跟真的手機配對、從下載頁下載。警告畫面怎麼按，是照 Apple 和 Microsoft 的說明寫的。
 
 ---
 
@@ -130,7 +133,7 @@ It works the same on all three: open it once. It puts itself in place, starts by
 
 1. Double-click the zip. “Yoga 3D City Relay” appears.
 2. Double-click it. When the Mac asks whether you are sure, click “Open”.
-3. It moves into your own Applications folder, and the settings page opens.
+3. It moves into your own Applications folder, and the settings page opens. The first time can take a minute.
 
 If the Mac says that the developer cannot be verified, or that it cannot check the app for malicious software: click “Done”, open System Settings > Privacy & Security, scroll down, click “Open Anyway”, and open it once more. Do this only for the file from the download page above.
 
@@ -194,4 +197,7 @@ Delete the connector in Claude or ChatGPT yourself. Your ngrok account is not to
 
 ## What has been tried, and what has not
 
-@@EN@@
+Version 0.3.0, on December 27, 2026:
+
+- **Tried:** with the real download files, on GitHub’s Windows, Linux (ordinary and ARM) and Mac (Apple silicon and Intel) computers: opening it, the setting for the automatic start, coming back after a crash, a newer version over it, and removing it, with nothing left behind. With a made-up authtoken, ngrok answered that it does not know it.
+- **Not tried yet:** logging in to the computer again, the warnings that the three systems show, a real ngrok account, pairing with a real phone, and downloading from the download page. The steps for the warnings follow what Apple and Microsoft say.

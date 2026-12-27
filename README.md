@@ -37,6 +37,8 @@ Claude / ChatGPT / Codex  ──https /mcp──▶  relay  ◀──WebSocket�
 | `relay/products/` | 每個 App 的名字和同意畫面的字 |
 | `experiments/in-app/` | 實驗：relay 放進手機 App 裡。結論是不放進產品，原因寫在裡面 |
 | `docs/YOGA_3D_CITY.md` | Yoga 3D City 那一邊要接的 |
+| `docs/INSTALL.md` | 個人中轉站的安裝說明，給一般人看，中文和英文 |
+| `docs/RELEASE.md` | 發布下載包的順序，Mac 的簽名和公證 |
 | `docs/CLOUDFLARE.md` | 放上 Cloudflare 的順序、檢查和費用 |
 | `relay-oauth/` | 原本的 Python 版，Yoga 3D City 的主機還在用同一份。新的功能不加在這裡 |
 
@@ -105,7 +107,9 @@ const { code } = await line.code();             // 給使用者看，讓他輸�
 
 假資料、在這裡的測試機上：兩個家的登入、轉送、重連、睡著再醒、連續五千次提問、網址打錯、陌生人猜碼，和 MCP 官方的 client 自己走完登入。包好的程式在 Linux 上問過同一批問題。OpenAI 的通道用它自己的程式庫，對著這台機器上的假雲端走完一趟。
 
-@@TRIED@@
+個人中轉站的下載包，在 GitHub 的 Windows、Linux、Mac 電腦上真的裝、弄倒、換新、移除過，不留東西；真的 Claude 帳戶經過 Cloudflare 的中轉站操作過一支 iPhone。
+
+還沒試過：真的 ChatGPT 帳戶、真的 ngrok 帳戶、OpenAI 真的通道、真的 Android 手機。
 
 ## 知道的限制
 

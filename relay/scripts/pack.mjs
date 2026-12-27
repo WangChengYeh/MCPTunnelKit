@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { nameOf } from '../self/place.mjs';
 
 const option = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
@@ -26,11 +27,13 @@ run('npm', ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', `
 const theirs = `ngrok-${OS[os]}-${arch}${{ windows: '-msvc', linux: '-gnu' }[os] ?? ''}`, all = join(work, 'node_modules/@ngrok'); // ngrok's own part for this one kind of computer, and no other
 for (const name of readdirSync(all)) if (name.startsWith('ngrok-') && name !== theirs) rmSync(join(all, name), { recursive: true });
 if (!readdirSync(all).includes(theirs)) throw new Error(`no ${theirs}`);
+if (os === 'windows') writeFileSync(join(all, theirs, 'ngrok.win32-x64-msvc.node'), gunzipSync(readFileSync(join(ROOT, 'self/windows/ngrok.node.gz')))); // scripts/ngrok-windows.sh says why
 const target = `bun-${os === 'mac' ? 'darwin' : os}-${arch}${arch === 'x64' && os !== 'mac' ? '-baseline' : ''}`; // baseline: computers from before 2013 too
 run(join(ROOT, 'node_modules/bun/bin/bun.exe'), ['build', '--compile', '--minify', `--target=${target}`, '--no-compile-autoload-dotenv', '--no-compile-autoload-bunfig', // a file that lies beside it in Downloads has no say
   ...(os === 'windows' ? ['--windows-hide-console', ...(process.platform === 'win32' ? [`--windows-icon=${join(ROOT, 'self/windows/icon.ico')}`, `--windows-title=${product.title}`, `--windows-description=${product.title}`, `--windows-version=${about.version}.0`] : [])] : []),
   join(work, 'self/main.mjs'), '--outfile', program], { cwd: work });
 rmSync(work, { recursive: true });
+if (os === 'windows' && readFileSync(program).includes('VCRUNTIME140.dll')) throw new Error('a fresh Windows could not open it');
 
 let file = program;
 if (os !== 'windows') chmodSync(program, 0o755);
