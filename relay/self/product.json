@@ -1,5 +1,6 @@
 {
   "title": "MCP Relay",
+  "name": { "zh": "個人中轉站", "en": "Personal relay" },
   "id": "com.mcptunnelkit.relay",
   "app": { "name": "App", "consent": { "zh": "也拿得到這個 App 允許給 AI 的資料。", "en": "It can also get the data that this app lets an AI have." } },
   "webOrigins": [],

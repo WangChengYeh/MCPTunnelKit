@@ -1,25 +1,69 @@
 name: Relay tests
 on:
   push:
-    paths: ['relay/**', '.github/workflows/relay.yml']
+    branches: [main]
+    paths: ['relay/**', 'docs/PROTOCOL.md', '.github/workflows/relay.yml']
   pull_request:
-    paths: ['relay/**', '.github/workflows/relay.yml']
+    paths: ['relay/**', 'docs/PROTOCOL.md', '.github/workflows/relay.yml']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: relay-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: relay
+    shell: bash
 jobs:
   relay:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: relay
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: relay/package-lock.json
+        with: { node-version: '24', cache: npm, cache-dependency-path: relay/package-lock.json }
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npx wrangler deploy --dry-run --outdir .wrangler/dry
+      - run: npm audit --omit=dev --audit-level=high
+  # The personal relay as others download it: packed here, asked the same as the source, then opened, felled, opened again and taken away as a person
+  # would. Nothing is kept: a file for others comes only from a release.
+  packed:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: windows-latest, os: windows, arch: x64 }
+          - { on: ubuntu-latest, os: linux, arch: x64 }
+          - { on: ubuntu-24.04-arm, os: linux, arch: arm64 }
+          - { on: macos-15, os: mac, arch: arm64 }
+          - { on: macos-15-intel, os: mac, arch: x64 }
+    name: packed ${{ matrix.os }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm, cache-dependency-path: relay/package-lock.json }
+      - run: npm ci --ignore-scripts
+      - run: npm rebuild bun
+      - run: node scripts/pack.mjs --product products/yoga-3d-city.json --arch ${{ matrix.arch }}
+      - name: Where it is
+        run: |
+          case ${{ matrix.os }} in
+            windows) P=$(ls "$PWD"/build/windows-x64/*.exe); P=$(cygpath -w "$P");;
+            linux) mkdir unpacked; tar -xzf build/linux-*/*.tar.gz -C unpacked; P="$PWD/unpacked/yoga-3d-city-relay";;
+            mac) mkdir unpacked; ditto -x -k build/mac-*/*.zip unpacked; P="$PWD/unpacked/Yoga 3D City Relay.app/Contents/MacOS/relay";;
+          esac
+          echo "RELAY_PROGRAM=$P" >> "$GITHUB_ENV"
+      - run: node --test test/program.test.mjs
+      - name: systemd's part for this user, as after a login
+        if: matrix.os == 'linux'
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - run: node scripts/try.mjs "$RELAY_PROGRAM" --product products/yoga-3d-city.json
+      - name: Linux without systemd
+        if: matrix.os == 'linux'
+        run: env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node scripts/try.mjs "$RELAY_PROGRAM" --product products/yoga-3d-city.json

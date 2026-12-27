@@ -1,5 +1,6 @@
 {
   "title": "Yoga 3D City Relay",
+  "name": { "zh": "Yoga 3D City 個人中轉站", "en": "Yoga 3D City personal relay" },
   "id": "com.wangchengyeh.yoga3dcity.relay",
   "app": {
     "name": "Yoga 3D City",

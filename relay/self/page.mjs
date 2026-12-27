@@ -3,9 +3,10 @@
 import http from 'node:http';
 import qrcode from 'qrcode-generator';
 import { english, secret } from '../core.mjs';
+import licenses from './licenses.mjs';
 import { LIVE, PAGE, wordsOf } from './words.mjs';
 
-export async function createPage({ product, port, relayPort, now, kept, connect, shown, remove }) {
+export async function createPage({ product, port, relayPort, now, kept, connect, shown, quit, remove }) {
   const pass = secret(24); let origin = '', reach = null;
   const state = (say) => {
     const relay = now.relay, made = relay?.pairing.open(), at = relay?.home.origin;
@@ -23,6 +24,7 @@ export async function createPage({ product, port, relayPort, now, kept, connect,
       const at = now.relay?.home.origin; if (!at) return;
       try { reach = (await fetch(`${at}/healthz`, { redirect: 'error', signal: AbortSignal.timeout(10000), headers: { 'ngrok-skip-browser-warning': '1' } })).ok; } catch { reach = false; }
     },
+    quit() { setTimeout(() => quit().finally(() => process.exit(0)), 300); }, // a newer one takes its place
     remove() { setTimeout(() => remove().finally(() => process.exit(0)), 300); },
   };
   const server = http.createServer(async (req, res) => {
@@ -32,6 +34,7 @@ export async function createPage({ product, port, relayPort, now, kept, connect,
     if (req.headers.host !== new URL(origin).host || (req.headers.origin && req.headers.origin !== origin)) return send(403, '{}');
     if (req.method === 'GET' && req.url === '/') return send(200, HTML(product, relayPort, PAGE[say]), 'text/html; charset=utf-8');
     if (req.method === 'GET' && req.url === '/page.js') return send(200, SCRIPT(LIVE[say]), 'text/javascript; charset=utf-8');
+    if (req.method === 'GET' && req.url === '/licenses') return send(200, licenses, 'text/plain; charset=utf-8');
     if (req.headers['x-pass'] !== pass) return send(403, '{}');
     if (req.method === 'GET' && req.url === '/state') return send(200, JSON.stringify(state(say)));
     if (req.method !== 'POST' || req.url !== '/do') return send(404, '{}');
@@ -53,12 +56,12 @@ function picture(words) {
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 8} ${n + 8}"><path fill="#fff" d="M0 0h${n + 8}v${n + 8}H0z"/><path d="${d}"/></svg>`)}`;
 }
 
-const HTML = ({ title, app: { name: app } }, port, t) => `<!doctype html><html lang="${t.lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
-<style>:root{color-scheme:light dark;--ink:#24302c;--soft:#5d6b65;--back:#f6f8f4;--card:#fff;--line:#d5dfd7;--main:#1f5c47;--bad:#a12c2c}@media(prefers-color-scheme:dark){:root{--ink:#e9efeb;--soft:#a3b1aa;--back:#17201c;--card:#202b26;--line:#38463f;--main:#2f7d62;--bad:#f09a9a}}
-*{box-sizing:border-box}body{font:16px/1.7 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;max-width:40rem;margin:5vh auto;padding:0 1.2rem;color:var(--ink);background:var(--back)}h1{font-size:1.5rem;margin:0 0 .3rem}h2{font-size:1.1rem;margin:0 0 .4rem}section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem 1.2rem;margin:1rem 0}p{margin:.4rem 0}.soft{color:var(--soft)}.bad{color:var(--bad)}
+const HTML = ({ name, app: { name: app } }, port, t) => `<!doctype html><html lang="${t.lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name[t.key]}</title>
+<style>:root{color-scheme:light dark;--ink:#24302c;--soft:#5d6b65;--back:#f6f8f4;--card:#fff;--line:#d5dfd7;--main:#1f5c47;--bad:#a12c2c}a{color:inherit}@media(prefers-color-scheme:dark){:root{--ink:#e9efeb;--soft:#a3b1aa;--back:#17201c;--card:#202b26;--line:#38463f;--main:#2f7d62;--bad:#f09a9a}}
+*{box-sizing:border-box}body{font:16px/1.7 -apple-system,"Segoe UI","PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif;max-width:40rem;margin:5vh auto;padding:0 1.2rem;color:var(--ink);background:var(--back)}h1{font-size:1.5rem;margin:0 0 .3rem}h2{font-size:1.1rem;margin:0 0 .4rem}section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem 1.2rem;margin:1rem 0}p{margin:.4rem 0}.soft{color:var(--soft)}.bad{color:var(--bad)}
 input,button{font:inherit;padding:.6rem .9rem;border-radius:10px;border:1px solid var(--line);background:var(--back);color:var(--ink)}input{width:100%}button{cursor:pointer}button.main{background:var(--main);color:#fff;border:0}button.plain{border:0;background:none;color:var(--soft);text-decoration:underline;padding:.3rem 0}.row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}.row>input{flex:1}.code{font:600 1.7rem/1.4 ui-monospace,Menlo,monospace;letter-spacing:.06em}code{overflow-wrap:anywhere}img{width:11rem;border-radius:10px;display:block}ul{padding:0;margin:0;list-style:none}li{border-top:1px solid var(--line);padding:.6rem 0}[hidden]{display:none!important}</style>
-<h1>${title}</h1><p class="soft">${t.what}</p><p id="wrong" class="bad" role="alert" hidden></p>
-<section id="way"><h2>${t.way}</h2><div id="ask"><p>${t.ngrok}</p><p class="soft">${t.token}</p>
+<h1>${name[t.key]}</h1><p class="soft">${t.what}</p><p id="wrong" class="bad" role="alert" hidden></p>
+<section id="way"><h2>${t.way}</h2><div id="ask"><p>${t.ngrok}</p><p class="soft">${t.token} <a href="https://dashboard.ngrok.com/get-started/your-authtoken" target="_blank" rel="noreferrer">${t.tokenAt}</a></p>
 <div class="row"><input id="token" type="password" autocomplete="off" spellcheck="false" aria-label="${t.tokenBox}" placeholder="${t.tokenBox}"><button class="main" id="ngrok">${t.connect}</button></div>
 <button class="plain" id="other">${t.other}</button><div id="own" hidden><p class="soft">${t.own(port)}</p><div class="row"><input id="at" inputmode="url" spellcheck="false" aria-label="${t.ownBox}" placeholder="https://"><button class="main" id="use">${t.use}</button></div></div></div>
 <div id="has" hidden><p><code id="address"></code></p><p id="reach" class="soft"></p><div class="row"><button id="look">${t.look}</button><button class="plain" id="change">${t.change}</button></div></div></section>
@@ -66,7 +69,7 @@ input,button{font:inherit;padding:.6rem .9rem;border-radius:10px;border:1px soli
 <div id="code" hidden><p>${t.scan(app)}</p><div class="row"><img id="qr" alt="${t.qr}"><div><p class="code" id="letters"></p><p class="soft" id="left"></p><button id="copy">${t.copyPair}</button> <button class="plain" id="stop">${t.stop}</button></div></div><p class="soft">${t.care}</p></div></section>
 <section id="devices" hidden><h2>${t.devices}</h2><ul id="list"></ul></section>
 <section id="ai" hidden><h2>${t.ai}</h2><p>${t.aiHow}</p><p><code id="mcp"></code> <button id="copymcp">${t.copy}</button></p><p class="soft">${t.aiCode}</p></section>
-<section><h2>${t.know}</h2><p class="soft">${t.about}</p><button class="plain" id="remove">${t.remove}</button><div id="sure" hidden><p>${t.sure}</p><div class="row"><button id="yes" class="bad">${t.yes}</button><button id="no">${t.no}</button></div></div><p id="bye" hidden>${t.bye}</p></section>
+<section><h2>${t.know}</h2><p class="soft">${t.about} <a href="/licenses" target="_blank" rel="noreferrer">${t.licenses}</a></p><button class="plain" id="remove">${t.remove}</button><div id="sure" hidden><p>${t.sure}</p><div class="row"><button id="yes" class="bad">${t.yes}</button><button id="no">${t.no}</button></div></div><p id="bye" hidden>${t.bye}</p></section>
 <script src="/page.js"></script></html>`;
 
 const SCRIPT = (t) => `const t=${JSON.stringify(t)},$=(id)=>document.getElementById(id),show=(id,on)=>{$(id).hidden=!on};

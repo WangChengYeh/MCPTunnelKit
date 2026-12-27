@@ -1,14 +1,16 @@
 // The Mac's part: one double click puts the app in the user's own Applications folder, starts it at login, and opens its page. No password is asked:
 // nothing outside this user's own folder is touched. remove() takes all of it away again.
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
+import { call, started } from './place.mjs';
 import { Said } from './words.mjs';
 
-const call = (...args) => new Promise((done) => { execFile(args[0], args.slice(1), (error, out) => done({ ok: !error, out: String(out) })); });
 const xml = (value) => String(value).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 export const places = (product, home = homedir()) => ({ app: join(home, 'Applications', `${product.title}.app`), agent: join(home, 'Library/LaunchAgents', `${product.id}.plist`) });
+
+export const folder = (product, home = homedir()) => join(home, 'Library/Application Support', product.title);
 
 export const agent = (product, program) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -44,9 +46,8 @@ export async function install({ product, folder, pageUrl, program = process.exec
     const domain = `gui/${userInfo().uid}`;
     if (!(await call('launchctl', 'bootstrap', domain, plist)).ok) { await new Promise((r) => setTimeout(r, 1500)); if (!(await call('launchctl', 'bootstrap', domain, plist)).ok) throw new Said('沒辦法設定登入時啟動', 'It could not be set to start at login'); }
   }
-  for (let i = 0; i < 50 && !pageUrl(); i++) await new Promise((r) => setTimeout(r, 200));
-  if (!pageUrl()) throw new Said('relay 沒有啟動，重新打開一次', 'The relay did not start. Open it again');
-  await call('open', pageUrl());
+  const url = await started(pageUrl);
+  if (!process.env.MCP_RELAY_SHOW_NOTHING) await call('open', url);
 }
 
 export async function remove({ product, folder }) {
@@ -55,4 +56,4 @@ export async function remove({ product, folder }) {
   if (process.platform === 'darwin') spawn('launchctl', ['bootout', `gui/${userInfo().uid}/${product.id}`], { detached: true, stdio: 'ignore' }).unref(); // ends this program too
 }
 
-export const tell = (title, words) => { spawn('osascript', ['-e', 'on run a', '-e', 'display dialog (item 2 of a) with title (item 1 of a) buttons {"OK"}', '-e', 'end run', title, words], { detached: true, stdio: 'ignore' }).unref(); };
+export const tell = (title, words) => { if (process.env.MCP_RELAY_SHOW_NOTHING) return console.error(words); spawn('osascript', ['-e', 'on run a', '-e', 'display dialog (item 2 of a) with title (item 1 of a) buttons {"OK"}', '-e', 'end run', title, words], { detached: true, stdio: 'ignore' }).unref(); };
