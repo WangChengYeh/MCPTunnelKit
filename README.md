@@ -69,7 +69,7 @@ node scripts/pack.mjs --product products/yoga-3d-city.json --os linux --arch arm
 node scripts/try.mjs 包好的程式 --product products/yoga-3d-city.json                 # 在這台電腦上裝、弄倒、再開、換新、移除，不留東西
 ```
 
-哪一台電腦都包得出來，但 Windows 的圖示要在 Windows 上包，Mac 的簽名要在 Mac 上做；Mac 給別人用的還要 Apple 開發者帳戶，再跑 `scripts/notarize-mac.sh`。給一般人看的安裝說明在 [docs/INSTALL.md](docs/INSTALL.md)。
+哪一台電腦都包得出來，但 Windows 的圖示要在 Windows 上包，Mac 的簽名要在 Mac 上做；Mac 給別人用的還要 Apple 開發者帳戶，再跑 `scripts/notarize-mac.sh`。給一般人看的安裝說明在 [docs/INSTALL.md](docs/INSTALL.md)，下載在 [這裡](https://github.com/WangChengYeh/MCPTunnelKit/releases/latest)（Windows 和 Linux；Mac 之後補上）。
 
 放上 Cloudflare：
 

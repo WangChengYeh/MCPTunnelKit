@@ -6,7 +6,7 @@
 
 不想裝東西的話，App 裡選「雲端中轉站」就好，不用這份說明。
 
-**要準備：** 一台 Mac（macOS 13 以上）、Windows 10 或 11，或一般的 Linux 電腦；一個 [ngrok](https://ngrok.com) 帳戶，免費方案就可以。不用裝 Node、Python 或 ngrok 的程式，也不用系統管理員的密碼。
+**要準備：** Windows 10 或 11，或一般的 Linux 電腦（Mac 的還沒有，之後補上）；一個 [ngrok](https://ngrok.com) 帳戶，免費方案就可以。不用裝 Node、Python 或 ngrok 的程式，也不用系統管理員的密碼。
 
 ## 1. 下載
 
@@ -14,25 +14,17 @@
 
 | 電腦 | 檔案 |
 | --- | --- |
-| Mac，Apple 晶片（M1 之後） | `yoga-3d-city-relay-版本-mac-arm64.zip` |
-| Mac，Intel | `yoga-3d-city-relay-版本-mac-x64.zip` |
 | Windows | `yoga-3d-city-relay-版本-windows-x64.exe` |
 | Linux，一般電腦 | `yoga-3d-city-relay-版本-linux-x64.tar.gz` |
 | Linux，ARM（例如樹莓派的 64 位元系統） | `yoga-3d-city-relay-版本-linux-arm64.tar.gz` |
 
-不知道 Mac 是哪一種：按左上角的蘋果圖示，選「關於這台 Mac」，看「晶片」還是「處理器」那一行寫 Apple 或 Intel。
-
 ## 2. 打開
 
-三種都一樣：打開一次，它會把自己放好、設成登入後自動啟動，再用瀏覽器打開設定頁。
+兩種都一樣：打開一次，它會把自己放好、設成登入後自動啟動，再用瀏覽器打開設定頁。
 
 ### Mac
 
-1. 點兩下下載的 zip，會出現「Yoga 3D City Relay」。
-2. 點兩下它。Mac 問「確定要打開嗎」時，按「打開」。
-3. 它會放進你自己的「應用程式」檔案夾，設定頁跟著打開。第一次可能要等一分鐘。
-
-如果 Mac 說「無法驗證開發者」或「無法檢查是否含有惡意軟體」：按「完成」，打開「系統設定」>「隱私權與安全性」，往下捲，按「強制打開」，再打開一次。只對你從上面那個下載頁拿到的檔案這樣做。
+Mac 的下載包還沒有，做好會放在同一個下載頁。在那之前，Mac 用 App 裡的「雲端中轉站」。
 
 ### Windows
 
@@ -96,8 +88,8 @@ Claude 或 ChatGPT 裡的連接器要自己刪。ngrok 的帳戶不受影響。
 
 2026-12-27，0.3.0 版：
 
-- **試過：** 在 GitHub 的 Windows、Linux（一般和 ARM）、Mac（Apple 晶片和 Intel）電腦上，用真的下載檔走過打開、自動啟動的設定、當掉後自己再開、換新版、移除，最後什麼都沒留下。貼一個假的 authtoken，ngrok 有回答不認得。
-- **還沒試過：** 真的重新登入電腦、三種電腦跳出來的警告畫面、真的 ngrok 帳戶、跟真的手機配對、從下載頁下載。警告畫面怎麼按，是照 Apple 和 Microsoft 的說明寫的。
+- **試過：** 在 GitHub 的 Windows 和 Linux（一般和 ARM）電腦上，用真的下載檔走過打開、自動啟動的設定、當掉後自己再開、換新版、移除，最後什麼都沒留下。貼一個假的 authtoken，ngrok 有回答不認得。
+- **還沒試過：** 真的 ngrok 帳戶、跟真的手機配對、系統跳出來的警告畫面、真的重新登入電腦。
 
 ---
 
@@ -109,7 +101,7 @@ The personal relay is a small program on your own computer. When Claude or ChatG
 
 If you would rather not install anything, choose “Cloud relay” in the app. You don’t need this page then.
 
-**What you need:** a Mac (macOS 13 or later), Windows 10 or 11, or an ordinary Linux computer; and an [ngrok](https://ngrok.com) account, the free plan is enough. You don’t need to install Node, Python or ngrok’s own program, and no administrator password is asked.
+**What you need:** Windows 10 or 11, or an ordinary Linux computer (the one for the Mac comes later); and an [ngrok](https://ngrok.com) account, the free plan is enough. You don’t need to install Node, Python or ngrok’s own program, and no administrator password is asked.
 
 ## 1. Download
 
@@ -117,25 +109,17 @@ On the [download page](https://github.com/WangChengYeh/MCPTunnelKit/releases/lat
 
 | Computer | File |
 | --- | --- |
-| Mac with Apple silicon (M1 and later) | `yoga-3d-city-relay-VERSION-mac-arm64.zip` |
-| Mac with Intel | `yoga-3d-city-relay-VERSION-mac-x64.zip` |
 | Windows | `yoga-3d-city-relay-VERSION-windows-x64.exe` |
 | Linux, ordinary computers | `yoga-3d-city-relay-VERSION-linux-x64.tar.gz` |
 | Linux on ARM (a Raspberry Pi with a 64-bit system, for example) | `yoga-3d-city-relay-VERSION-linux-arm64.tar.gz` |
 
-Not sure which Mac you have? Open the Apple menu, choose “About This Mac”, and see whether the chip or processor line says Apple or Intel.
-
 ## 2. Open it
 
-It works the same on all three: open it once. It puts itself in place, starts by itself after you log in from now on, and opens its settings page in your browser.
+It works the same on both: open it once. It puts itself in place, starts by itself after you log in from now on, and opens its settings page in your browser.
 
 ### Mac
 
-1. Double-click the zip. “Yoga 3D City Relay” appears.
-2. Double-click it. When the Mac asks whether you are sure, click “Open”.
-3. It moves into your own Applications folder, and the settings page opens. The first time can take a minute.
-
-If the Mac says that the developer cannot be verified, or that it cannot check the app for malicious software: click “Done”, open System Settings > Privacy & Security, scroll down, click “Open Anyway”, and open it once more. Do this only for the file from the download page above.
+The download for the Mac is not there yet. It will be on the same download page. Until then, use “Cloud relay” in the app.
 
 ### Windows
 
@@ -199,5 +183,5 @@ Delete the connector in Claude or ChatGPT yourself. Your ngrok account is not to
 
 Version 0.3.0, on December 27, 2026:
 
-- **Tried:** with the real download files, on GitHub’s Windows, Linux (ordinary and ARM) and Mac (Apple silicon and Intel) computers: opening it, the setting for the automatic start, coming back after a crash, a newer version over it, and removing it, with nothing left behind. With a made-up authtoken, ngrok answered that it does not know it.
-- **Not tried yet:** logging in to the computer again, the warnings that the three systems show, a real ngrok account, pairing with a real phone, and downloading from the download page. The steps for the warnings follow what Apple and Microsoft say.
+- **Tried:** with the real download files, on GitHub’s Windows and Linux (ordinary and ARM) computers: opening it, the setting for the automatic start, coming back after a crash, a newer version over it, and removing it, with nothing left behind. With a made-up authtoken, ngrok answered that it does not know it.
+- **Not tried yet:** a real ngrok account, pairing with a real phone, the warnings that the systems show, and logging in to the computer again.
