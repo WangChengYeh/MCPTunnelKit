@@ -6,7 +6,7 @@
 
 ```text
 Claude / ChatGPT / Codex  ──https /mcp──▶  relay  ◀──WebSocket──  App 裡的 MCP
-                                登入：App 上看到的 8 個字登入碼
+                                登入：App 上看到的 8 個字登入碼；自己裝的 relay 也可以在手機上按一下
 ```
 
 ## 三種，使用者自己選

@@ -12,7 +12,7 @@ import { createRelayClient } from '../client/mcp-relay.mjs';
 
 export const ORIGIN = 'https://relay.made-up.app', PAGE = 'https://app.made-up.app';
 const app = { name: 'Made-up <App>', consent: { zh: '也拿得到假資料。', en: 'It can also get made-up data.' } };
-const RULES_HERE = { asked: 100000, answer: 1500, again: 50, hello: 400 }, LIMITS_HERE = { login: [6, 200], pair: [20, 200], enrol: [100, 1000], register: [100, 1000] };
+const RULES_HERE = { asked: 100000, answer: 1500, again: 50, hello: 400 }, LIMITS_HERE = { login: [6, 200], ask: [100, 1000], pair: [20, 200], enrol: [100, 1000], register: [100, 1000] };
 
 export const own = { name: 'self', async start({ enrol = 'open', invite, rules = {}, limits = {} } = {}) {
   const folder = await mkdtemp(join(tmpdir(), 'relay-')), path = join(folder, 'devices.json');
@@ -98,9 +98,15 @@ export function ai(relay, who = CLAUDE, more) {
   const it = { ask, get access() { return access; }, get refresh() { return refresh; }, set access(v) { access = v; },
     type: (code, q = {}) => ask('/oauth/authorize', { method: 'POST', headers: FORM, body: query(who, { ...q, code }) }),
     token: (form) => ask('/oauth/token', { method: 'POST', headers: FORM, body: new URLSearchParams({ client_id: who.client_id, resource: `${ORIGIN}/mcp`, ...form }) }),
+    /** What the login page does by itself: asks the phone, and looks what it said. */
+    page: async (value, headers = {}) => { const got = await ask('/oauth/ask', { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN, ...headers }, body: JSON.stringify(value) }); return { status: got.status, ...(await got.json()) }; },
+    ring: (q = {}) => it.page({ q: Object.fromEntries(query(who, q)) }),
     async login(code) {
       const led = await it.type(code); if (led.status !== 302) throw new Error(`login: ${led.status}`);
-      const back = new URL(led.headers.get('location')), got = await it.token({ grant_type: 'authorization_code', code: back.searchParams.get('code'), redirect_uri: who.redirect_uri, code_verifier: verifier });
+      return it.came(led.headers.get('location'));
+    },
+    async came(to) {
+      const back = new URL(to), got = await it.token({ grant_type: 'authorization_code', code: back.searchParams.get('code'), redirect_uri: who.redirect_uri, code_verifier: verifier });
       const said = await got.json(); if (got.status !== 200) throw new Error(`token: ${JSON.stringify(said)}`);
       access = said.access_token; refresh = said.refresh_token; it.said = said; it.back = back; return it;
     },
