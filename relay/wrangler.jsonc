@@ -1,12 +1,20 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "mcptunnelkit-relay",
-  "main": "src/worker.mjs",
-  "compatibility_date": "2025-05-05",
+  "name": "mcp-relay",
+  "main": "cloudflare/worker.mjs",
+  "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "durable_objects": {
-    "bindings": [{"name":"DEVICES","class_name":"DeviceRelay"}]
-  },
-  "migrations": [{"tag":"v1","new_sqlite_classes":["DeviceRelay"]}],
-  "observability": {"enabled": false}
+  "observability": { "enabled": false }, // no request is logged
+  "durable_objects": { "bindings": [
+    { "name": "DEVICE", "class_name": "DeviceHome" },
+    { "name": "CODE", "class_name": "CodeHome" },
+    { "name": "COUNT", "class_name": "CountHome" }
+  ] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DeviceHome", "CodeHome", "CountHome"] }],
+  "vars": {
+    "APP_NAME": "App",
+    "APP_CONSENT": "也拿得到這個 App 允許給 AI 的資料。",
+    "ENROL": "closed",      // "open": any copy of the app may have a key. "closed": only with the secret INVITE (wrangler secret put INVITE)
+    "ORIGIN": "",           // the one public address; empty: whatever address it is asked at
+    "WEB_ORIGINS": ""       // web pages that may be a device, with commas between
+  }
 }

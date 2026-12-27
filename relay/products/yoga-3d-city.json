@@ -1,0 +1,10 @@
+{
+  "title": "Yoga 3D City Relay",
+  "id": "com.wangchengyeh.yoga3dcity.relay",
+  "app": {
+    "name": "Yoga 3D City",
+    "consent": "也拿得到這個 App 的所有資訊：相機畫面（你本人）、你說的話（辨識出來的字）、你的姿勢和上課紀錄、設定和 3D 畫面。"
+  },
+  "webOrigins": ["https://wangchengyeh.github.io"],
+  "ports": [47830, 47831]
+}

@@ -1,24 +1,26 @@
 {
   "name": "mcptunnelkit-relay",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "start": "node src/node-server.mjs",
-    "fixture:claude": "node scripts/claude-fixture.mjs",
-    "verify:connector": "node scripts/verify-connector.mjs"
+    "relay": "node self/main.mjs run",
+    "pack:mac": "node scripts/pack-mac.mjs"
   },
   "dependencies": {
-    "jose": "^6.0.0",
-    "ws": "8.21.0"
+    "@ngrok/ngrok": "1.8.1",
+    "qrcode-generator": "2.0.4",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
-    "esbuild": "^0.25.0",
-    "frontendmcp": "1.0.5",
-    "miniflare": "^4.0.0",
-    "wrangler": "^4.0.0"
+    "bun": "1.5.0",
+    "esbuild": "0.27.2",
+    "miniflare": "5.20261217.1",
+    "wrangler": "^4.177.0"
   }
 }
