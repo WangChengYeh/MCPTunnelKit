@@ -10,7 +10,7 @@
 | 2 | 在 Cloudflare 的「Workers & Pages」把帳戶的網址名字設成 `yoga3dcity`，被用掉就 `yoga-3d-city`。Cloudflare 自己給的名字是從 email 來的，不要用。這個名字會寫進 App，之後不要改 | **要先問**，跟第 4 步一起問 |
 | 3 | 在 Mac 上登入 Wrangler（下面的指令，只要三種權限）。它會給一個代碼和 Cloudflare 的頁面，5 分鐘內要按同意，所以等 ChengYeh 在電腦前再跑 | 指令是 agent，按同意的是 ChengYeh |
 | 4 | 先放一個關著的：只有帶邀請碼的 App 拿得到 key | **要先問**：網址從這時起公開 |
-| 5 | 檢查全部 `ok` 才往下（`put-up.sh` 放完會自己跑） | agent |
+| 5 | 檢查全部 `ok` 才往下（`put-up.sh` 放完會等網址穩定，再自己跑） | agent |
 | 6 | 用假資料，讓真的 Claude 和 ChatGPT 各登入一次、叫三次 | 登入是 ChengYeh |
 | 7 | 把網址寫進 App，跑 [YOGA_3D_CITY.md](YOGA_3D_CITY.md) 的驗收 | agent |
 | 8 | 隱私權頁和兩家商店的表格照新的資料路線改好 | 頁面是 agent，表格和送出是 ChengYeh |
