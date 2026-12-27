@@ -20,7 +20,7 @@
 |---|---|---|
 | Cloudflare（預設）<br>Cloudflare (default) | 不用電腦，打開就能用<br>No computer needed. Turn it on and use it | 內容會經過開發者在 Cloudflare 的中轉站，不會存；再交給你選的 AI<br>What you share passes through the developer’s relay on Cloudflare, which does not keep it, and goes to the AI you choose |
 | 自己裝的 relay<br>My own relay | 在自己的電腦裝，內容不經過開發者<br>Runs on your own computer. Nothing passes through the developer | 架這個網址的人看得到相機畫面和你說的話，也能操作這個 App。只填你自己電腦上看到的網址<br>Whoever runs this address can see the camera picture and what you say, and can operate this app. Only enter the address that your own computer shows |
-| OpenAI 的通道<br>OpenAI’s tunnel | 用自己的 OpenAI 帳戶，只能接 ChatGPT 和 Codex，要方案支援<br>Uses your own OpenAI account. ChatGPT and Codex only, if your plan has it | 內容交給 OpenAI<br>What you share goes to OpenAI |
+| OpenAI 的通道（這個 App 不放，見第 4 節）<br>OpenAI’s tunnel (not in this app) | 用自己的 OpenAI 帳戶，只能接 ChatGPT 和 Codex，要方案支援<br>Uses your own OpenAI account. ChatGPT and Codex only, if your plan has it | 內容交給 OpenAI<br>What you share goes to OpenAI |
 
 relay 的登入頁照瀏覽器的語言顯示中文或英文，裡面叫使用者按的鈕是「登入碼」和 “Sign-in code”，App 裡的鈕要一樣。AI 聽到的原因兩種語言都有。
 
@@ -59,7 +59,7 @@ relay 的登入頁照瀏覽器的語言顯示中文或英文，裡面叫使用�
 
 ## 4. OpenAI 的通道
 
-照 `docs/OPENAI.md`。排在前兩種之後。
+2026-12-27 ChengYeh 決定 Yoga 3D City 不放這一種。程式留在這個 repo 給別的 App 用，照 `docs/OPENAI.md`。
 
 ## 在自己的電腦上試，不用任何帳戶
 
