@@ -153,6 +153,11 @@ export const rules = (kind, more = () => {}) => describe(kind.name, { concurrenc
     await assert.rejects(one.client.newKey()); full = false; await until(() => one.client.state().up, 8000); one.client.off(); assert.equal(saved, before); const again = await dev({ key: before }); assert.ok(again.client.state().up);
   });
 
+  test('a new key that is still being saved as the line goes', async () => {
+    let slow = 0; const one = await dev({ keep: async () => { await wait(slow); } }); slow = 100; const asked = one.client.newKey().catch(() => {}); await wait(50); const were = one.Socket.lines.length; one.Socket.lines.at(-1).ws.terminate(); await asked;
+    await until(() => one.Socket.lines.length > were && one.client.state().up); const claude = await ai(relay).login((await one.client.code()).code); assert.equal((await claude.tool()).wrong, false);
+  });
+
   test('a line that breaks comes back by itself, and the AI stays logged in', async () => {
     const quick = { setTimer: (f, ms) => setTimeout(f, ms / 50) }, one = await dev(quick), claude = await ai(relay).login((await one.client.code()).code);
     one.Socket.lines.at(-1).ws.terminate(); await until(() => one.states.some((s) => s.problem === 'offline')); await until(() => one.client.state().up);

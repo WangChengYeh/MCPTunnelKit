@@ -91,7 +91,7 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
     if (said.refused === 'moved') return off('moved'); // another copy of the app has the line: taking it back would never end
     if (said.refused) { await store(null); return off(said.forgotten ? null : 'key'); }
     if (typeof said.id === 'string') return answer(said, mine);
-    if (KEY.test(said.key ?? '') && said.key.split('.')[0] === key?.split('.')[0]) { await store(said.key); send({ do: 'has-key' }, mine); } // kept even if nobody waits any more: the one before ends now
+    if (KEY.test(said.key ?? '') && said.key.split('.')[0] === key?.split('.')[0]) { await store(said.key); send({ do: 'has-key' }, mine); if (line !== mine) return; } // kept even if nobody waits any more: the one before ends now
     if (said.state) {
       if (said.state.url !== `${origin}/mcp`) return off('address');
       ais = Array.isArray(said.state.ais) ? said.state.ais.filter((a) => typeof a === 'string') : [];
@@ -124,10 +124,10 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
     let may; try { may = authorizeRequest({ method, path, headers, rpc }); } catch { may = false; }
     if (may !== true) return no(typeof may === 'string' && may ? may : 'denied');
     working++;
-    let late; const over = new Promise((done) => { late = setTimer(() => done(over), left); }); // an answer that never comes keeps no place
+    let late; const over = new Promise((done) => { late = setTimer(done, left); }); // an answer that never comes keeps no place
     try {
       const made = await Promise.race([dispatcher({ method, path, headers, body }), over]);
-      if (made === over || !live()) return;
+      if (!live()) return;
       if (!Number.isInteger(made?.status) || made.status < 200 || made.status > 599 || typeof made.body !== 'string') return no('broken');
       const whole = { status: made.status, type: made.type || 'application/json', body: made.body };
       if (bytes(JSON.stringify(whole)) > FRAME - 100) return no('big');
