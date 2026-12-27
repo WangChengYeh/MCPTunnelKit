@@ -1,0 +1,184 @@
+// The app's end of a relay: it calls out, stays on the line, and answers what an AI asks. For a web page or a WebView; an app that does this natively
+// follows docs/PROTOCOL.md. Two kinds of relay, one client:
+//   hosted   the address is built into the app; any copy of the app gets a key of its own there (enrol)
+//   own      the person installed a relay and gives its address and code (pair); it is trusted only after it showed that it knows the code
+import { hmac, typed } from './words.mjs';
+
+const WAITS = [1, 2, 5, 10, 30], STILL = 25000, SILENT = 60000, ANSWER = 25000, TOGETHER = 8, BODY = 64 << 10, FRAME = 4 << 20;
+const HEADERS = new Set(['mcp-protocol-version', 'mcp-method', 'mcp-name', 'content-type', 'accept']);
+const KEY = /^([\w-]{22})\.[\w-]{43}$/, NONCE = /^[\w-]{43}$/, PAIR = /^[A-HJKMNP-Z2-9]{12}$/;
+const bytes = (value) => new TextEncoder().encode(value).length;
+
+/** Every reason this gives, as a word: the app has its own sentences for them. */
+export class RelayError extends Error { constructor(why, more) { super(why); this.why = why; Object.assign(this, more); } }
+
+/** An address somebody typed, looked at before anything is sent to it: https and a public name, nothing else. → { origin, host, odd }
+ *  odd: letters that look like others may be in it (xn--), so the app shows host as it is here, never as it was typed. */
+export function checkAddress(value) {
+  let url; try { url = new URL(/^[\w-]+(\.[\w-]+)+\/?$/.test(String(value).trim()) ? `https://${String(value).trim()}` : String(value).trim()); } catch { throw new RelayError('address'); }
+  if (url.protocol !== 'https:') throw new RelayError('https');
+  const name = url.hostname;
+  if (url.username || url.password || url.search || url.hash || !/^\/(mcp)?$/.test(url.pathname)) throw new RelayError('address');
+  if (!/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(name) || /(^|\.)(localhost|local|internal|lan|home|arpa|test|invalid|example)$/.test(name)) throw new RelayError('public'); // an AI in the cloud has to reach it too
+  return { origin: url.origin, host: url.host, odd: name.includes('xn--') };
+}
+
+/** What the relay's page copies, and what its QR picture says: 'https://… ABCD-EFGH-JKLM'. Only an app's own scanner or a paste may bring it here, never a link. */
+export function readInvitation(words) {
+  const [at, ...rest] = String(words).trim().split(/\s+/), code = typed(rest.join(''));
+  if (!PAIR.test(code)) throw new RelayError('code');
+  return { ...checkAddress(at), code };
+}
+
+/** at: the relay's origin. key: what keep() was last given for this very origin, or null. keep(key | null). authorized(): the person has this on, now.
+ *  authorizeRequest({ method, path, headers, rpc }): true, or why not, in a sentence for the AI. dispatcher(request) → { status, type, body }.
+ *  WebView or page: every address but `at` is out of reach of this. */
+export function createRelayClient({ at, key = null, keep, authorized, authorizeRequest, dispatcher, onState = () => {}, name = '', words = {},
+  WebSocketImpl = globalThis.WebSocket, fetchImpl = (...a) => globalThis.fetch(...a), documentImpl = globalThis.document, windowImpl = globalThis.window,
+  steady = () => performance.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = (id) => clearTimeout(id) }) {
+  const { origin } = checkAddress(at);
+  for (const f of [keep, authorized, authorizeRequest, dispatcher]) if (typeof f !== 'function') throw new TypeError('keep, authorized, authorizeRequest and dispatcher are needed');
+  const say = { denied: '使用者沒有開放這件事。', expired: '這件事等太久，沒有做。再問一次。', busy: 'App 還在做前面幾件事。等幾秒再試一次。', broken: 'App 做這件事時出錯了。', big: 'App 的回答太大，傳不過去。', ...words };
+  let on = false, line = null, up = false, tries = 0, again = null, still = null, heardAt = 0, clock = null, problem = null, ais = [], working = 0, wish = null;
+  const seen = new Map();
+  const agreed = () => { try { return authorized() === true; } catch { return false; } };
+  const inFront = () => !documentImpl || documentImpl.visibilityState !== 'hidden';
+  const state = () => ({ on, up, paired: Boolean(key), problem, ais: [...ais], relay: origin, mcp: `${origin}/mcp` });
+  const changed = () => { try { onState(state()); } catch { /* the app's own */ } };
+  const store = async (value) => { key = value; await keep(value); };
+  const settle = (error, value) => { const it = wish; wish = null; if (it) { clearTimer(it.timer); if (error) it.fail(error); else it.done(value); } };
+
+  function drop() {
+    clearTimer(still); clearTimer(again); again = null;
+    const was = line; line = null; up = false; ais = [];
+    if (was) { was.onopen = was.onmessage = was.onerror = was.onclose = null; try { was.close(); } catch { /* never opened */ } }
+    settle(new RelayError(problem ?? 'offline'));
+  }
+  function off(why = null) { on = false; problem = why; drop(); documentImpl?.removeEventListener('visibilitychange', front); windowImpl?.removeEventListener('pagehide', drop); windowImpl?.removeEventListener('online', now); changed(); }
+  /** The line broke, or never came up: once more, each time a little later. */
+  function broken() { problem = 'offline'; drop(); changed(); if (on && inFront()) again = setTimer(call, WAITS[Math.min(tries++, WAITS.length - 1)] * 1000); }
+  function front() { if (!inFront()) { drop(); changed(); } else now(); }
+  function now() { if (on && !up && inFront()) { tries = 0; call(); } }
+
+  function call() {
+    if (!on || !key) return;
+    if (!agreed()) return off();
+    drop();
+    let mine; try { mine = new WebSocketImpl(`${origin.replace(/^https/, 'wss')}/api/remote/web?device=${KEY.exec(key)[1]}`); } catch { return broken(); }
+    line = mine; heardAt = steady();
+    mine.onopen = () => send({ key }, mine); // its first word, never in the address: that would stand in logs
+    mine.onerror = mine.onclose = () => { if (line === mine) broken(); };
+    mine.onmessage = ({ data }) => { if (line === mine) heard(data, mine).catch(() => { if (line === mine) broken(); }); };
+    const watch = () => {
+      if (line !== mine) return;
+      if (!agreed()) return off();
+      if (steady() - heardAt > SILENT) return broken();
+      if (up) try { mine.send('ping'); } catch { return broken(); }
+      still = setTimer(watch, STILL);
+    };
+    still = setTimer(watch, STILL);
+  }
+  function send(value, to = line) { if (to && to === line) try { to.send(JSON.stringify(value)); } catch { broken(); } }
+
+  async function heard(data, mine) {
+    if (!agreed()) return off();
+    heardAt = steady();
+    if (data === 'pong') return;
+    if (typeof data !== 'string' || bytes(data) > FRAME) return broken();
+    const said = JSON.parse(data);
+    if (said.refused === 'moved') return off('moved'); // another copy of the app has the line: taking it back would never end
+    if (said.refused) { await store(null); return off('key'); }
+    if (typeof said.id === 'string') return answer(said, mine);
+    if (KEY.test(said.key ?? '') && wish?.kind === 'new-key') await store(said.key);
+    if (said.state) {
+      if (said.state.url !== `${origin}/mcp`) return off('address');
+      ais = Array.isArray(said.state.ais) ? said.state.ais.filter((a) => typeof a === 'string') : [];
+      if (Number.isFinite(said.state.now)) clock = { relay: said.state.now, here: steady() }; // the relay's clock: this device's own may be minutes off
+      const first = !up; up = true; tries = 0; problem = null; changed();
+      if (first && wish?.kind === 'up') settle(null, state());
+      if (wish?.kind === 'new-key' && said.key) settle(null, state()); else if (wish?.kind === 'drop' && said.done === 'drop') settle(null, state());
+    }
+    if (typeof said.code === 'string' && wish?.kind === 'code') settle(null, { code: said.code, lasts: Number(said.lasts) || 300 });
+    if (said.error && wish) settle(new RelayError('often'));
+  }
+
+  async function answer({ id, method, path, headers: got, body, expiresAt }, mine) {
+    const came = steady(), left = clock ? Math.min(ANSWER, Number(expiresAt) - (clock.relay + came - clock.here)) : ANSWER, live = () => line === mine && steady() - came < left;
+    for (const [old, until] of seen) if (until < came) seen.delete(old);
+    if (seen.has(id)) return; // the same one again is never done twice
+    seen.set(id, came + 2 * ANSWER);
+    let rpc; try { rpc = JSON.parse(body); } catch { rpc = null; }
+    const reply = (value) => { if (line === mine) mine.send(JSON.stringify({ id, ...value })); };
+    /** Why not, in a shape an AI reads: as a tool's result, so it can tell the person. */
+    const no = (why) => {
+      if (rpc?.id === undefined || rpc.id === null) return reply({ status: 202, type: 'application/json', body: '' });
+      const text = say[why] ?? String(why).slice(0, 500), modern = String(got?.['mcp-protocol-version'] ?? '') >= '2026';
+      reply({ status: 200, type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: rpc.id, ...(rpc.method === 'tools/call' ? { result: { ...(modern ? { resultType: 'complete' } : {}), content: [{ type: 'text', text }], isError: true } } : { error: { code: -32000, message: text } }) }) });
+    };
+    if (method !== 'POST' || path !== '/mcp' || typeof body !== 'string' || bytes(body) > BODY || !rpc || typeof rpc !== 'object') return reply({ status: 400, type: 'application/json', body: '{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"not JSON-RPC"}}' });
+    if (!(left > 0)) return no('expired');
+    if (working >= TOGETHER) return no('busy');
+    const headers = Object.fromEntries(Object.entries(got ?? {}).map(([k, v]) => [k.toLowerCase(), v]).filter(([k, v]) => HEADERS.has(k) && typeof v === 'string'));
+    let may; try { may = authorizeRequest({ method, path, headers, rpc }); } catch { may = false; }
+    if (may !== true) return no(typeof may === 'string' && may ? may : 'denied');
+    working++;
+    try {
+      const made = await dispatcher({ method, path, headers, body });
+      if (!live()) return;
+      if (!Number.isInteger(made?.status) || made.status < 200 || made.status > 599 || typeof made.body !== 'string') return no('broken');
+      const whole = { status: made.status, type: made.type || 'application/json', body: made.body };
+      if (bytes(JSON.stringify(whole)) > FRAME - 100) return no('big');
+      reply(whole);
+    } catch { if (live()) no('broken'); } finally { working--; }
+  }
+
+  function ask(kind, value) {
+    if (!up) return Promise.reject(new RelayError('offline'));
+    if (wish) return Promise.reject(new RelayError('busy'));
+    return new Promise((done, fail) => { wish = { kind, done, fail, timer: setTimer(() => settle(new RelayError('slow')), 10000) }; send(value); });
+  }
+  async function post(path, value) {
+    let r; try {
+      r = await fetchImpl(origin + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(/\.ngrok(-free)?\.(app|dev)$/.test(new URL(origin).hostname) ? { 'ngrok-skip-browser-warning': '1' } : {}) },
+        body: JSON.stringify(value), credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: globalThis.AbortSignal?.timeout?.(12000) });
+    } catch { throw new RelayError('unreachable'); }
+    if (r.status === 429) throw new RelayError('often');
+    if (!r.ok) throw new RelayError(r.status === 409 ? 'no-code' : r.status === 403 ? 'code' : 'not-a-relay');
+    try { return await r.json(); } catch { throw new RelayError('not-a-relay'); }
+  }
+  async function got(said) { if (!KEY.test(said?.key ?? '') || said.url !== `${origin}/mcp`) throw new RelayError('not-a-relay'); if (!agreed()) throw new RelayError('off'); drop(); await store(said.key); problem = null; changed(); return state(); }
+
+  return Object.freeze({
+    state,
+    /** A hosted relay: a key of this copy's own. */
+    enrol: async (invite) => { if (!agreed()) throw new RelayError('off'); return got(await post('/api/remote/enrol', { name, ...(invite ? { invite } : {}) })); },
+    /** One's own relay. The code is never sent: the relay shows first that it knows it. A page that is not that relay learns nothing and is not trusted. */
+    async pair(code) {
+      if (!agreed()) throw new RelayError('off');
+      const known = typed(code), nonce = randomNonce();
+      if (!PAIR.test(known)) throw new RelayError('code');
+      const said = await post('/api/remote/pair/hello', { nonce });
+      if (!NONCE.test(said?.nonce ?? '') || said.proof !== await hmac(known, `relay\n${origin}\n${nonce}\n${said.nonce}`)) throw new RelayError('not-yours');
+      return got(await post('/api/remote/pair', { name, nonce: said.nonce, proof: await hmac(known, `device\n${origin}\n${nonce}\n${said.nonce}`) }));
+    },
+    /** On until off(): it calls again by itself, and is off the line while the app is not in front. Resolves once it is up; a rejection says only that the
+     *  first call failed (state().on: it goes on trying). */
+    on() {
+      if (!key || !agreed()) return Promise.reject(new RelayError(key ? 'off' : 'not-paired'));
+      if (on && up) return Promise.resolve(state());
+      if (wish) return Promise.reject(new RelayError('busy'));
+      off(); on = true;
+      documentImpl?.addEventListener('visibilitychange', front); windowImpl?.addEventListener('pagehide', drop); windowImpl?.addEventListener('online', now);
+      call();
+      return new Promise((done, fail) => { wish = { kind: 'up', done, fail, timer: setTimer(() => settle(new RelayError('slow')), 10000) }; });
+    },
+    off: () => off(),
+    code: () => ask('code', { do: 'code' }),
+    newKey: () => ask('new-key', { do: 'new-key' }),
+    drop: (ai) => ask('drop', { do: 'drop', ai }),
+    /** Everything the relay keeps of this device goes, and the key here too. */
+    async forget() { if (!up) throw new RelayError('offline'); send({ do: 'forget' }); await store(null); on = false; setTimer(() => off(), 200); },
+  });
+}
+
+function randomNonce() { const b = globalThis.crypto.getRandomValues(new Uint8Array(32)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''); }
