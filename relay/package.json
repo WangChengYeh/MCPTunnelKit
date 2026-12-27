@@ -6,13 +6,16 @@
     "test": "node --test test/*.test.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "start": "node src/node-server.mjs"
+    "start": "node src/node-server.mjs",
+    "fixture:claude": "node scripts/claude-fixture.mjs",
+    "verify:connector": "node scripts/verify-connector.mjs"
   },
   "dependencies": {
     "jose": "^6.0.0",
     "ws": "8.21.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
     "esbuild": "^0.25.0",
     "frontendmcp": "1.0.5",
     "miniflare": "^4.0.0",

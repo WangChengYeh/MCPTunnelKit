@@ -71,7 +71,7 @@
 - 麥克風及語音歸原廠 App 處理；MCPTunnelKit 不錄音、不轉送語音、不登入四家 AI 帳戶、不呼叫模型 API。原訂閱若不提供 MCP/語音能力，即明列不支援，不以付費模型 API 取代。
 - **iPhone 重要限制**：切換到 AI 原廠 App 後，Yoga2 的 WebView 可能被 iOS 暫停，WSS 可能斷線。iOS 沒有通用網路請求喚醒機制；暫停後不能可靠即時執行 MCP。已實作存活驗證、過期指令拒絕與前景安全恢復。優先驗證反向安排：ChatGPT 背景語音、Yoga2 前景執行。不得把本機模擬測試當成 iPhone 背景成功。
 
-**目前開發狀態：** FrontendMCP 相容 JavaScript Client、Cloudflare Worker / Durable Objects Relay、獨立 Node.js / SQLite Relay 已實作。六組本機測試及 Cloudflare dry-run 通過，工具僅允許 `get_state`；尚未正式部署、尚未接入 Yoga2、四家原廠訂閱／語音皆未完成驗證。ChatGPT 另需完整外部 OAuth 授權流程。
+**目前開發狀態：** FrontendMCP 相容 JavaScript Client、Cloudflare Worker / Durable Objects Relay、獨立 Node.js / SQLite Relay 已實作。八組本機測試及 Cloudflare dry-run 通過，工具僅允許 `get_state`；尚未正式部署、尚未接入 Yoga2、四家原廠訂閱／語音皆未完成驗證。ChatGPT 另需完整外部 OAuth 授權流程。
 
 ### 1.5 iPhone 切換 App：背景執行問題（優先驗收）
 
@@ -175,6 +175,15 @@ FrontendMCP [PROTOCOL.md](https://github.com/failip/frontendmcp/blob/788d108f982
 
 OpenAI 舊 Apps FAQ 曾說 Voice 不支援 apps；最新 [ChatGPT Voice/Live](https://help.openai.com/en/articles/20001274-chatgpt-voice) 指出 Live 可用帳戶已授權 plugins，需以最新 Live 行為與實際自訂 plugin 驗證為準。這不等於所有個人方案能建立自訂 MCP。原廠文件：[ChatGPT 自訂 MCP](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)、[ChatGPT OAuth](https://developers.openai.com/plugins/build/auth)、[Claude Connectors](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities)、[Gemini Connected Apps](https://support.google.com/gemini/answer/17209137)、[Grok Connectors](https://docs.grok.com/grok/connectors)、[Grok Tunnel](https://docs.grok.com/grok/connectors/custom-mcp-tunneling)。
 
+### Claude 原訂閱驗證進度
+
+- **官方資格確認**：Claude 自訂遠端 MCP Connector 適用 Free（1 個）、Pro、Max、Ultra、Team、Enterprise；個人 Pro/Max 文件明確支援固定 API key、Send as Authorization: Bearer。這裡輸入的是 Relay 配對生成的 connectorToken，**不是 Anthropic Platform API Key**；不另外呼叫模型 API。
+- **協定實測通過**：官方 MCP JavaScript SDK 1.32.3，以 Streamable HTTP + Bearer 完成 initialize（2025-11-25）、tools/list、同一 SDK Client 的三次 get_state、撤銷後拒絕，使用合成 fixture。這不是 Claude 帳戶、語音或訂閱的實測。
+- **新增公開驗收工具**：`npm run fixture:claude`（合成 WSS 裝置，不含真實 Yoga2 資料）、`npm run verify:connector -- --fixture-only`（HTTPS MCP 預檢）。可在任一受信任的測試主機運行，不是 Yoga2 使用者日常須常駐的電腦。
+- **真正 Claude 驗收尚未執行**：目前沒有已授權的公開 Relay 部署憑證與可用的 Claude 帳戶操作環境。待開發者部署，再由符合資格的使用者從 Claude 原廠 App 啟用 Connector，實測同一文字／語音對話三次 get_state。合成 fixture 不需要暴露 Yoga2 真實資料。
+
+[Claude 自訂 Connector 官方說明](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)｜[詳細驗收步驟](relay/README.md#claude-原訂閱實際驗收)
+
 ### 下一步
 
 優先驗證 Claude 原訂閱 MCP Connector，維持 Yoga2 既有的 ChatGPT 背景 Live + Yoga2 前景操作方式。另測 Claude 切換 App 後語音行為；不可宣稱已解決 Yoga2 背景常駐。
@@ -190,7 +199,8 @@ OpenAI 舊 Apps FAQ 曾說 Voice 不支援 apps；最新 [ChatGPT Voice/Live](ht
 | `relay/src/worker.mjs` | 共用安全 Relay 核心／Cloudflare adapter |
 | `relay/src/node-server.mjs` | Node.js／SQLite 自架 adapter |
 | `relay/src/security.mjs` | 憑證、Origin、OAuth resource 驗證 |
-| `relay/test/` | 本機 Worker、Node、OAuth 與 FrontendMCP 相容測試 |
+| `relay/test/` | Worker、Node、OAuth、背景生命週期及官方 MCP SDK 測試 |
+| `relay/scripts/` | 合成 Claude 測試裝置及 HTTPS MCP 預檢（不呼叫模型 API） |
 | `relay/Dockerfile`、`relay/wrangler.jsonc` | 自架或 Cloudflare 部署 |
 
 ```sh

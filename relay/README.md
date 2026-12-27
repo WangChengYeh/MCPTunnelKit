@@ -109,4 +109,48 @@ Yoga2 宿主須安全地提供 profile、顯示連線狀態、綁定生命週期
 
 Apple 官方：iOS 會暫停一般背景程序；[APNs 背景推播](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app) 是低優先權、交付不保證，可能被限流；即使成功喚醒，也只有有限時間，不代表 WKWebView 能執行。要研究 APNs 需由 Yoga2 宿主提供合法的 APNs capability、原生可執行的唯讀 handler 及部署憑證，實作授權、短期請求、撤銷和逾時，不在本次純 JavaScript 原型內。可使用使用者可見通知提示返回 Yoga2 後發出新請求，但不可把通知當作已執行 MCP。不得透過假音訊、定位或 VoIP 保活。
 
-六組本機測試已通過，含真實 workerd、Node portable Relay、模擬 socket 不回 ACK、hidden/pagehide、2.5 秒過期與重播。尚未取得 iPhone、正式 Connector 或 APNs 的真實驗收結果。
+八組本機測試已通過，含真實 workerd、Node portable Relay、模擬 socket 不回 ACK、hidden/pagehide、2.5 秒過期與重播。尚未取得 iPhone、正式 Connector 或 APNs 的真實驗收結果。
+
+
+## Claude 原訂閱實際驗收
+
+原廠文件：[Get started with custom connectors using remote MCP](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) 明確支援個人 Pro/Max 自訂 Connector 固定認證（API key → Authorization: Bearer），Free 可新增一個自訂 Connector；其他方案依帳戶實際權限。認證欄的 key 是我們 Relay 發出的獨立 connectorToken，**不是 Claude/Anthropic 的模型 API key**。
+
+### 第一階段：只用合成資料
+
+先選擇一個受信任的公開 Relay（Cloudflare、Node 自架、Node + ngrok 任一），確定 HTTPS/WSS 能與 Claude 雲端連線。管理端以 provider=claude 建立獨立一次性測試配對，allowedTools 只有 get_state、ttlHours 1，origin 使用測試值 https://fixture.example。不要使用真實 Yoga2 裝置或資料。
+
+在受信任的測試主機執行（token 透過安全環境變數傳入，勿貼到聊天、命令歷史或 log）：
+
+```sh
+cd relay
+npm ci
+# MCP_FIXTURE_WSS = wss://<relay>/mcp/ws/<uuid>
+# MCP_FIXTURE_ORIGIN = https://fixture.example
+# MCP_FIXTURE_DEVICE_TOKEN = 配對回傳的 deviceToken
+npm run fixture:claude
+```
+
+另開安全測試環境，使用相同 UUID 的 HTTPS MCP URL 與 connectorToken（非 deviceToken）：
+
+```sh
+# MCP_VERIFY_URL = https://<relay>/mcp/<uuid>
+# MCP_VERIFY_TOKEN = 配對回傳的 connectorToken
+npm run verify:connector -- --fixture-only
+```
+
+此 CLI 僅接受 HTTPS、固定格式的 MCP URL、Relay token，確認唯一 get_state 是 synthetic fixture，再驗證三次遞增結果；不印 token 或實際資料。不呼叫 Claude 模型 API。CLI 診斷只是遠端協定預檢，並非 Claude 原訂閱驗收。
+
+### 第二階段：真實 Claude 原廠 Connector
+
+1. 保持合成測試裝置 WSS 已連線。在已登入原訂閱帳戶的 Claude 連接器頁，選擇新增自訂 Web Connector，輸入完整 https://<relay>/mcp/<uuid>。
+2. Sign-in method 選 API key，Send as 選 Authorization: Bearer，只在原廠安全欄位輸入該配對的 connectorToken。不要貼入裝置或管理 token。
+3. 在同一原廠文字對話啟用 Connector 並要求呼叫 get_state 三次，每次等回覆再發出下一次。確認每次真的取得新 synthetic fixture counter，而非 Claude 推測。
+4. 在同一原廠行動語音對話重複，記錄方案、App 版本、Connector 是否可選用、三次工具結果與是否使用該訂閱；沒有付費模型 API。
+5. 完成即撤銷測試配對、關閉 fixture 及刪除測試 Connector。只記錄通過／失敗，不記錄憑證或私人對話。
+
+### 第三階段：Yoga2 實機
+
+由 Yoga2 宿主接入具 leaseV1 的 JavaScript Client，對有資格的 Claude Connector 重新配對。先驗證文字，再驗證語音；若要在同一手機同時操作，須確認 Claude 是否能像既有 ChatGPT 背景語音一樣在 Yoga2 前景期間持續聆聽和使用自訂 Connector。若做不到，明列不支援，不用 APNs 或付費 API 補位。Yoga2 真實 get_state 可能包含私人資料，僅在使用者明確同意才開放。
+
+**目前：**官方 MCP SDK 1.32.3 本機通過 Bearer、2025-11-25 初始化、tool list、連續三次呼叫及撤銷；八組本機測試通過。新增 fixture 與 HTTPS 預檢腳本。尚無公開 Relay／真實 Claude Connectors／訂閱／語音測試結果。公開部署需要開發者帳戶與憑證，不應把模型 API key 當成替代方案。
