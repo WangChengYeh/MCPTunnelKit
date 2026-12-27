@@ -55,4 +55,4 @@ if (os === 'win32') { // what a person sees: its small window, and nothing else
   const shown = spawn(download, ['remove'], { stdio: 'ignore' }), title = () => quiet('powershell.exe', '-NoProfile', '-Command', `(Get-Process -Id ${shown.pid}).MainWindowTitle`).trim();
   must(await until(() => title() === product.title, 20), 'says so in a window'); shown.kill();
 }
-rmSync(mine, { recursive: true, force: true });
+rmSync(mine, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); // Windows lets go of a file a little later

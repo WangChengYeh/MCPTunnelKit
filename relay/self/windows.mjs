@@ -47,6 +47,6 @@ export async function remove({ product, folder, pageUrl }) {
 const open = (url) => { if (!process.env.MCP_RELAY_SHOW_NOTHING) leave(join(SYSTEM, 'rundll32.exe'), ['url.dll,FileProtocolHandler', url]); };
 export async function tell(title, words) { // Windows' own small window; waits until it is closed
   if (process.env.MCP_RELAY_SHOW_NOTHING || !process.versions.bun) return console.error(words);
-  const { dlopen, ptr } = await import('bun:ffi'), wide = (text) => ptr(Buffer.from(`${text}\0`, 'utf16le'));
+  const { dlopen } = await import('bun:ffi'), wide = (text) => Buffer.from(`${text}\0`, 'utf16le');
   dlopen(join(SYSTEM, 'user32.dll'), { MessageBoxW: { args: ['ptr', 'ptr', 'ptr', 'u32'], returns: 'i32' } }).symbols.MessageBoxW(null, wide(words), wide(title), 0x10040);
 }
