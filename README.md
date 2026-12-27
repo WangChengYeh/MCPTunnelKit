@@ -30,6 +30,8 @@ Claude / ChatGPT / Codex  ──https /mcp──▶  relay  ◀──WebSocket�
 | `relay/cloudflare/` | 在 Cloudflare 上的家：一支手機一個 Durable Object，沒人問的時候睡著，不算錢 |
 | `relay/self/` | 在自己電腦上的家：一個檔案，附設定頁；Mac 上開機自動啟動，能一鍵移除 |
 | `relay/client/mcp-relay.mjs` | App 的那一端（網頁、WebView）：配對、重連、期限、每件事先問 App 准不准 |
+| `relay/client/ways.mjs` | 三種放在一起：使用者選一種，前一種先關掉 |
+| `mobile/`、`native/`、`javascript/` | OpenAI 通道的那一種，`docs/OPENAI.md` 寫怎麼接 |
 | `docs/PROTOCOL.md` | 要用 Swift、Kotlin 自己寫那一端的人看這份 |
 | `docs/SAFETY.md` | 網址是別人給的會怎樣，兩家商店怎麼規定 |
 | `relay/products/` | 每個 App 的名字和同意畫面的字 |
@@ -92,9 +94,9 @@ const { code } = await line.code();             // 給使用者看，讓他輸�
 
 ## 已經試過什麼
 
-假資料、在這裡的測試機上：兩個家的登入、轉送、重連、睡著再醒、連續五千次提問、網址打錯、陌生人猜碼，和 MCP 官方的 client 自己走完登入。包好的程式在 Linux 上問過同一批問題。
+假資料、在這裡的測試機上：兩個家的登入、轉送、重連、睡著再醒、連續五千次提問、網址打錯、陌生人猜碼，和 MCP 官方的 client 自己走完登入。包好的程式在 Linux 上問過同一批問題。OpenAI 的通道用它自己的程式庫，對著這台機器上的假雲端走完一趟。
 
-還沒試過：Mac 的安裝檔（`relay/scripts/try-mac.sh` 會在一台 Mac 上裝、關掉、再開、移除，不留東西）、真的 Claude 和 ChatGPT 帳戶、真的 ngrok 帳戶、放上 Cloudflare、真的手機。
+還沒試過：Mac 的安裝檔（`relay/scripts/try-mac.sh` 會在一台 Mac 上裝、關掉、再開、移除，不留東西）、真的 Claude 和 ChatGPT 帳戶、真的 ngrok 帳戶、OpenAI 真的通道、放上 Cloudflare、真的手機。
 
 ## 知道的限制
 

@@ -2,7 +2,7 @@
 #import <MCPTunnelKit/MCPTunnelKit.h>
 
 // Go calls this off-main. A timed-out dispatched operation can have an
-// unknown outcome; invalidate the callback to prevent further dispatches.
+// unknown outcome: the AI is told so, and the next question is asked as usual.
 @interface MKCallback : NSObject <MobileLocalHandler>
 @property(atomic) BOOL enabled;
 @property(nonatomic, copy) MKLocalDispatcher dispatchRequest;
@@ -31,8 +31,7 @@
             dispatch_semaphore_signal(signal);
         });
     });
-    if (dispatch_semaphore_wait(signal, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC)) != 0) {
-        self.enabled = NO;
+    if (dispatch_semaphore_wait(signal, dispatch_time(DISPATCH_TIME_NOW, 19 * NSEC_PER_SEC)) != 0) {
         if (error) *error = [NSError errorWithDomain:@"MCPTunnelKit" code:3 userInfo:nil];
         return @"";
     }
