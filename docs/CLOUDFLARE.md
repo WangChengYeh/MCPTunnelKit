@@ -30,6 +30,9 @@ npx wrangler login --device --scopes account:read user:read workers_scripts:writ
 # 4 和 5. 放一個關著的，再從外面檢查。邀請碼自己產生，只放在這台 Mac 的 ~/.config/mcp-relay/
 scripts/put-up.sh products/yoga-3d-city.json closed
 
+# 6. 一支假手機留在線上，給真的 Claude 和 ChatGPT 登入、問問題；它會印出登入代碼
+INVITE=$(cat ~/.config/mcp-relay/relay.invite) node scripts/made-up-phone.mjs https://relay.yoga3dcity.workers.dev 60
+
 # 9. 打開給大家，再檢查一次
 scripts/put-up.sh products/yoga-3d-city.json open
 
