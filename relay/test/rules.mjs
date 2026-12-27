@@ -143,6 +143,11 @@ export const rules = (kind, more = () => {}) => describe(kind.name, { concurrenc
     const other = await claude.rpc('prompts/list'); assert.equal(other.status, 503); assert.ok(other.headers.get('retry-after'));
   });
 
+  test('an app whose timer is a little early does not say that it went wrong', async () => {
+    const one = await dev({ tool: () => new Promise(() => {}), setTimer: (f, ms) => setTimeout(f, ms > 1000 && ms < 2000 ? ms - 400 : ms) });
+    assert.match((await (await ai(relay).login((await one.client.code()).code)).tool()).words, /事情可能已經做了/);
+  });
+
   test('an app that never answers keeps no place for ever', async () => {
     let stuck = true; const one = await dev({ setTimer: (f, ms) => setTimeout(f, ms === 10000 || ms === 25000 ? ms : Math.min(ms, 300)), tool: (rpc, ok) => (stuck ? new Promise(() => {}) : ok({ content: [{ type: 'text', text: 'done' }] })) }), claude = await ai(relay).login((await one.client.code()).code);
     await Promise.all(Array.from({ length: 8 }, () => claude.tool())); stuck = false; assert.equal((await claude.tool()).words, 'done');

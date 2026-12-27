@@ -5,6 +5,7 @@
 import { hmac, typed } from './words.mjs';
 
 const WAITS = [1, 2, 5, 10, 30], STILL = 25000, SILENT = 60000, ANSWER = 25000, TOGETHER = 8, BODY = 64 << 10, FRAME = 4 << 20;
+const LATE = Symbol('late');
 const HEADERS = new Set(['mcp-protocol-version', 'mcp-method', 'mcp-name', 'content-type', 'accept']);
 const KEY = /^([\w-]{22})\.[\w-]{43}$/, NONCE = /^[\w-]{43}$/, PAIR = /^[A-HJKMNP-Z2-9]{12}$/;
 const bytes = (value) => new TextEncoder().encode(value).length;
@@ -124,10 +125,10 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
     let may; try { may = authorizeRequest({ method, path, headers, rpc }); } catch { may = false; }
     if (may !== true) return no(typeof may === 'string' && may ? may : 'denied');
     working++;
-    let late; const over = new Promise((done) => { late = setTimer(done, left); }); // an answer that never comes keeps no place
+    let late; const over = new Promise((done) => { late = setTimer(() => done(LATE), left); }); // an answer that never comes keeps no place
     try {
       const made = await Promise.race([dispatcher({ method, path, headers, body }), over]);
-      if (!live()) return;
+      if (made === LATE || !live()) return; // the relay says it: it may be done, and "went wrong" would have it done twice
       if (!Number.isInteger(made?.status) || made.status < 200 || made.status > 599 || typeof made.body !== 'string') return no('broken');
       const whole = { status: made.status, type: made.type || 'application/json', body: made.body };
       if (bytes(JSON.stringify(whole)) > FRAME - 100) return no('big');
