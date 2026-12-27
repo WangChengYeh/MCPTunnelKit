@@ -6,7 +6,7 @@
 
 不想裝東西的話，App 裡選「雲端中轉站」就好，不用這份說明。
 
-**要準備：** Windows 10 或 11，或一般的 Linux 電腦（Mac 的還沒有，之後補上）；一個 [ngrok](https://ngrok.com) 帳戶，免費方案就可以。不用裝 Node、Python 或 ngrok 的程式，也不用系統管理員的密碼。
+**要準備：** Mac（macOS 13 以上）、Windows 10 或 11，或一般的 Linux 電腦；一個 [ngrok](https://ngrok.com) 帳戶，免費方案就可以。不用裝 Node、Python 或 ngrok 的程式，也不用系統管理員的密碼。
 
 ## 1. 下載
 
@@ -14,17 +14,23 @@
 
 | 電腦 | 檔案 |
 | --- | --- |
+| Mac，Apple 晶片（M1 以後） | `yoga-3d-city-relay-版本-mac-arm64.zip` |
+| Mac，Intel | `yoga-3d-city-relay-版本-mac-x64.zip` |
 | Windows | `yoga-3d-city-relay-版本-windows-x64.exe` |
 | Linux，一般電腦 | `yoga-3d-city-relay-版本-linux-x64.tar.gz` |
 | Linux，ARM（例如樹莓派的 64 位元系統） | `yoga-3d-city-relay-版本-linux-arm64.tar.gz` |
 
 ## 2. 打開
 
-兩種都一樣：打開一次，它會把自己放好、設成登入後自動啟動，再用瀏覽器打開設定頁。
+每一種都一樣：打開一次，它會把自己放好、設成登入後自動啟動，再用瀏覽器打開設定頁。
 
 ### Mac
 
-Mac 的下載包還沒有，做好會放在同一個下載頁。在那之前，Mac 用 App 裡的「雲端中轉站」。
+不知道是哪一種 Mac：按左上角的蘋果選單 >「關於這台 Mac」。寫「晶片 Apple M…」的拿 mac-arm64，寫「處理器 … Intel」的拿 mac-x64。
+
+1. 點兩下下載的 zip，旁邊會多一個「Yoga 3D City Relay」。
+2. 點兩下「Yoga 3D City Relay」。Mac 問「是從網際網路下載的 App，確定要打開嗎？」時，按「打開」。這個程式有 Apple 的公證，不會說「無法驗證開發者」；說了的話，不要打開，檔案可能不是從上面那個下載頁來的。
+3. 設定頁會自己打開。它會把自己放到你自己的「應用程式」檔案夾（`~/Applications`），之後在那裡點兩下就能再打開它。下載的 zip 和解開的那一個可以丟掉。
 
 ### Windows
 
@@ -91,6 +97,7 @@ App 要留在畫面上，AI 才連得到。電腦睡著或關機時也連不到�
 
 打開設定頁，最下面按「從這台電腦移除」，再按「移除」。程式、設定、登入和自動啟動都會一起刪掉。
 
+- Mac 也可以把 `~/Applications` 裡的「Yoga 3D City Relay」丟到垃圾桶，但設定和自動啟動會留著，用設定頁比較乾淨。
 - Windows 也可以在「設定」>「應用程式」>「已安裝的應用程式」找到它，按「解除安裝」。
 - Linux 也可以執行 `~/.local/share/yoga-3d-city-relay/yoga-3d-city-relay remove`。
 
@@ -98,11 +105,13 @@ Claude 或 ChatGPT 裡的連接器要自己刪。ngrok 的帳戶不受影響。
 
 ## 哪些試過，哪些還沒有
 
-2026-12-27，0.4.0 版：
+0.4.0 版：
 
-- **試過：** 在 GitHub 的 Windows 和 Linux（一般和 ARM）電腦上，用真的下載檔走過打開、自動啟動的設定、當掉後自己再開、換新版、移除，最後什麼都沒留下。貼一個假的 authtoken，ngrok 有回答不認得。
+- **2026-12-28 在一台 Apple 晶片的 Mac 上試過：** 從 0.2.0 換成新版，用真的 iPhone 掃 QR 配對，真的 Claude 登入並操作 App，都成功。
+- **Intel 的 Mac：** 只檢查過 Apple 的簽章和公證，還沒有在 Intel 的 Mac 上打開過。
+- **2026-12-27 試過：** 在 GitHub 的 Windows 和 Linux（一般和 ARM）電腦上，用真的下載檔走過打開、自動啟動的設定、當掉後自己再開、換新版、移除，最後什麼都沒留下。貼一個假的 authtoken，ngrok 有回答不認得。
 - **上一版（0.3.0）在一台 Mac 上試過：** 真的 ngrok 網址，跟真的 Android 手機配對，真的 Claude 用登入碼登入並操作 App。
-- **還沒試過：** 用真的手機掃 QR、按數字登入、「加到 Claude」；在 Windows 和 Linux 上用真的 ngrok 帳戶；系統跳出來的警告畫面；真的重新登入電腦。
+- **還沒試過：** 在手機上按數字登入、「加到 Claude」這個按鈕；在 Windows 和 Linux 上用真的 ngrok 帳戶；系統跳出來的警告畫面；真的重新登入電腦。
 
 ---
 
@@ -114,7 +123,7 @@ The personal relay is a small program on your own computer. When Claude or ChatG
 
 If you would rather not install anything, choose “Cloud relay” in the app. You don’t need this page then.
 
-**What you need:** Windows 10 or 11, or an ordinary Linux computer (the one for the Mac comes later); and an [ngrok](https://ngrok.com) account, the free plan is enough. You don’t need to install Node, Python or ngrok’s own program, and no administrator password is asked.
+**What you need:** a Mac (macOS 13 or later), Windows 10 or 11, or an ordinary Linux computer; and an [ngrok](https://ngrok.com) account, the free plan is enough. You don’t need to install Node, Python or ngrok’s own program, and no administrator password is asked.
 
 ## 1. Download
 
@@ -122,17 +131,23 @@ On the [download page](https://github.com/WangChengYeh/MCPTunnelKit/releases/lat
 
 | Computer | File |
 | --- | --- |
+| Mac with Apple silicon (M1 and later) | `yoga-3d-city-relay-VERSION-mac-arm64.zip` |
+| Mac with Intel | `yoga-3d-city-relay-VERSION-mac-x64.zip` |
 | Windows | `yoga-3d-city-relay-VERSION-windows-x64.exe` |
 | Linux, ordinary computers | `yoga-3d-city-relay-VERSION-linux-x64.tar.gz` |
 | Linux on ARM (a Raspberry Pi with a 64-bit system, for example) | `yoga-3d-city-relay-VERSION-linux-arm64.tar.gz` |
 
 ## 2. Open it
 
-It works the same on both: open it once. It puts itself in place, starts by itself after you log in from now on, and opens its settings page in your browser.
+It works the same on all of them: open it once. It puts itself in place, starts by itself after you log in from now on, and opens its settings page in your browser.
 
 ### Mac
 
-The download for the Mac is not there yet. It will be on the same download page. Until then, use “Cloud relay” in the app.
+Not sure which Mac you have? Choose Apple menu > “About This Mac”. If it says “Chip Apple M…”, take mac-arm64; if it says “Processor … Intel”, take mac-x64.
+
+1. Double-click the downloaded zip. A “Yoga 3D City Relay” appears next to it.
+2. Double-click “Yoga 3D City Relay”. When the Mac asks whether you are sure you want to open an app downloaded from the internet, click “Open”. The program is notarized by Apple, so the Mac does not say that it cannot verify the developer. If it does say that, don’t open it: the file may not be from the download page above.
+3. The settings page opens by itself. The program moves itself into your own Applications folder (`~/Applications`); double-click it there to open it again later. You can throw away the zip and the copy next to it.
 
 ### Windows
 
@@ -199,6 +214,7 @@ Download the new one and open it once, as in step 2. The address, the phones you
 
 Open the settings page, click “Remove from this computer” at the bottom, then “Remove”. The program, its settings, the sign-ins and the automatic start are all deleted.
 
+- On a Mac you can also drag “Yoga 3D City Relay” from `~/Applications` to the Trash, but its settings and the automatic start stay behind, so the settings page is cleaner.
 - On Windows you can also find it under Settings > Apps > Installed apps and choose “Uninstall”.
 - On Linux you can also run `~/.local/share/yoga-3d-city-relay/yoga-3d-city-relay remove`.
 
@@ -206,8 +222,10 @@ Delete the connector in Claude or ChatGPT yourself. Your ngrok account is not to
 
 ## What has been tried, and what has not
 
-Version 0.4.0, on December 27, 2026:
+Version 0.4.0:
 
-- **Tried:** with the real download files, on GitHub’s Windows and Linux (ordinary and ARM) computers: opening it, the setting for the automatic start, coming back after a crash, a newer version over it, and removing it, with nothing left behind. With a made-up authtoken, ngrok answered that it does not know it.
+- **Tried on a Mac with Apple silicon, on December 28, 2026:** going from 0.2.0 to the new version, pairing a real iPhone by scanning the QR code, and the real Claude signing in and operating the app. All worked.
+- **Macs with Intel:** only Apple’s signature and notarization were checked. It has not been opened on an Intel Mac yet.
+- **Tried on December 27, 2026:** with the real download files, on GitHub’s Windows and Linux (ordinary and ARM) computers: opening it, the setting for the automatic start, coming back after a crash, a newer version over it, and removing it, with nothing left behind. With a made-up authtoken, ngrok answered that it does not know it.
 - **Tried with the version before (0.3.0) on a Mac:** a real ngrok address, pairing with a real Android phone, and the real Claude signing in by a sign-in code and operating the app.
-- **Not tried yet:** scanning the QR code, signing in by the number and “Add to Claude” with a real phone; a real ngrok account on Windows and Linux; the warnings that the systems show; and logging in to the computer again.
+- **Not tried yet:** signing in by tapping the number on the phone, and the “Add to Claude” button; a real ngrok account on Windows and Linux; the warnings that the systems show; and logging in to the computer again.
