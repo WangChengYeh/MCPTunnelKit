@@ -3,8 +3,12 @@
   "id": "com.wangchengyeh.yoga3dcity.relay",
   "app": {
     "name": "Yoga 3D City",
-    "consent": "也拿得到這個 App 的所有資訊：相機畫面（你本人）、你說的話（辨識出來的字）、你的姿勢和上課紀錄、設定和 3D 畫面。"
+    "consent": {
+      "zh": "也拿得到這個 App 的所有資訊：相機畫面（你本人）、你說的話（辨識出來的字）、你的姿勢和上課紀錄、設定和 3D 畫面。",
+      "en": "It can also get all of this app’s information: the camera picture (of you), what you say (as recognized text), your poses and class records, the settings and the 3D view."
+    }
   },
+  "cloud": "relay",
   "webOrigins": ["https://wangchengyeh.github.io"],
   "ports": [47830, 47831]
 }

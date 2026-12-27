@@ -39,7 +39,7 @@ export function createRelayClient({ at, key = null, keep, authorized, authorizeR
   steady = () => performance.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = (id) => clearTimeout(id) }) {
   const { origin } = checkAddress(at);
   for (const f of [keep, authorized, authorizeRequest, dispatcher]) if (typeof f !== 'function') throw new TypeError('keep, authorized, authorizeRequest and dispatcher are needed');
-  const say = { denied: '使用者沒有開放這件事。', expired: '這件事等太久，沒有做。再問一次。', busy: 'App 還在做前面幾件事。等幾秒再試一次。', broken: 'App 做這件事時出錯了。', big: 'App 的回答太大，傳不過去。', ...words };
+  const say = { denied: '使用者沒有開放這件事。 The person has not allowed this.', expired: '這件事等太久，沒有做。再問一次。 This waited too long and was not done. Ask again.', busy: 'App 還在做前面幾件事。等幾秒再試一次。 The app is still busy with what was asked before. Try again in a few seconds.', broken: 'App 做這件事時出錯了。 Something went wrong in the app.', big: 'App 的回答太大，傳不過去。 The answer of the app is too big to pass on.', ...words };
   let on = false, line = null, up = false, tries = 0, again = null, still = null, heardAt = 0, clock = null, problem = null, ais = [], working = 0, wish = null;
   const seen = new Map();
   const agreed = () => { try { return authorized() === true; } catch { return false; } };

@@ -4,6 +4,7 @@ import { execFile, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
+import { Said } from './words.mjs';
 
 const call = (...args) => new Promise((done) => { execFile(args[0], args.slice(1), (error, out) => done({ ok: !error, out: String(out) })); });
 const xml = (value) => String(value).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -23,7 +24,7 @@ export const agent = (product, program) => `<?xml version="1.0" encoding="UTF-8"
 
 export async function install({ product, folder, pageUrl, program = process.execPath }) {
   const { app, agent: plist } = places(product), from = /^(.*\.app)\/Contents\/MacOS\/[^/]+$/.exec(program);
-  if (!from) throw new Error('請打開 .app，不要直接執行裡面的程式');
+  if (!from) throw new Said('請打開 .app，不要直接執行裡面的程式', 'Open the .app, not the program inside it');
   const service = `gui/${userInfo().uid}/${product.id}`;
   if (from[1] !== app) { // a newer one, or the first
     const fresh = `${app}.new`; // whole beside the old one first: this may be the old one itself, shown by macOS at another place
@@ -41,10 +42,10 @@ export async function install({ product, folder, pageUrl, program = process.exec
     writeFileSync(plist, agent(product, program.replace(from[1], app)));
     rmSync(join(folder, 'page.json'), { force: true });
     const domain = `gui/${userInfo().uid}`;
-    if (!(await call('launchctl', 'bootstrap', domain, plist)).ok) { await new Promise((r) => setTimeout(r, 1500)); if (!(await call('launchctl', 'bootstrap', domain, plist)).ok) throw new Error('沒辦法設定登入時啟動'); }
+    if (!(await call('launchctl', 'bootstrap', domain, plist)).ok) { await new Promise((r) => setTimeout(r, 1500)); if (!(await call('launchctl', 'bootstrap', domain, plist)).ok) throw new Said('沒辦法設定登入時啟動', 'It could not be set to start at login'); }
   }
   for (let i = 0; i < 50 && !pageUrl(); i++) await new Promise((r) => setTimeout(r, 200));
-  if (!pageUrl()) throw new Error('relay 沒有啟動，重新打開一次');
+  if (!pageUrl()) throw new Said('relay 沒有啟動，重新打開一次', 'The relay did not start. Open it again');
   await call('open', pageUrl());
 }
 
