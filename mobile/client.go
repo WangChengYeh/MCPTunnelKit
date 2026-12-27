@@ -17,6 +17,8 @@ type config struct {
 	tunnelID, runtimeKey, organizationID, localURL, localToken string
 	allowed                                                    []string
 	handler                                                    LocalHandler
+	// Only tests set this: a made-up control plane on this computer.
+	controlPlane string
 }
 
 type runner func(context.Context, config, func()) (code string, cleanupFailed bool)

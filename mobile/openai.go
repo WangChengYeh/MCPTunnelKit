@@ -18,7 +18,7 @@ import (
 const (
 	connectTimeout = 15 * time.Second
 	callTimeout    = 20 * time.Second
-	readyTimeout   = 60 * time.Second
+	readyTimeout   = 25 * time.Second
 	stopTimeout    = 10 * time.Second
 )
 
@@ -176,7 +176,7 @@ func runOpenAI(ctx context.Context, c config, ready func()) (code string, cleanu
 		}
 	}()
 	runtime, err := tunnelclient.New(tunnelclient.Config{
-		TunnelID: c.tunnelID, APIKey: c.runtimeKey, OrganizationID: c.organizationID,
+		TunnelID: c.tunnelID, APIKey: c.runtimeKey, OrganizationID: c.organizationID, ControlPlaneBaseURL: c.controlPlane,
 		LogWriter: io.Discard, LogLevel: slog.LevelError,
 	}, b)
 	if err != nil {
