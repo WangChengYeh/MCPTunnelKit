@@ -31,4 +31,11 @@ node scripts/pack.mjs --product products/yoga-3d-city.json --os windows         
 
 Windows 和 Linux 一行就好：`relay/scripts/release.sh publish`，從 main 打包、放上 GitHub 的 release、再下載回來比對（不加 `publish` 只打包給你看）。說明文字在 `docs/releases/`。Mac 的兩個 zip（mac-arm64、mac-x64）連它們的 `.sha256` 用 `gh release upload` 加進同一個 release，說明文字的下載表也要有這兩行。上傳前確認打包 Mac 用的 commit 跟發布的 commit 只差文件。放上去之後，從 [下載頁](https://github.com/WangChengYeh/MCPTunnelKit/releases/latest) 真的下載一次再打開，再把網址交給 App 的選單。
 
+## 穩定版和隨時更新的版本
+
+- 最後一碼是 0 的（0.4.0、0.5.0）是穩定版：正式的 release，設為 Latest。App 的連結 `releases/latest` 指到它。
+- 最後一碼不是 0 的（0.4.1、0.4.2）是隨時更新的版本：一律標成 pre-release，不設為 Latest，App 的連結不會換過去。
+
+`release.sh` 照版本的最後一碼自己決定。手動上傳時也照這個規則。
+
 Windows 的簽章要另外買，現在不買：會出現「Windows 已保護您的電腦」，安裝說明裡寫了怎麼辦。
