@@ -13,6 +13,7 @@
   "vars": {
     "APP_NAME": "App",
     "APP_CONSENT": "也拿得到這個 App 允許給 AI 的資料。",
+    "APP_CONSENT_EN": "It can also get the data that this app lets an AI have.",
     "ENROL": "closed",      // "open": any copy of the app may have a key. "closed": only with the secret INVITE (wrangler secret put INVITE)
     "ORIGIN": "",           // the one public address; empty: whatever address it is asked at
     "WEB_ORIGINS": ""       // web pages that may be a device, with commas between

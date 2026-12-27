@@ -12,7 +12,7 @@ export default {
   async fetch(request, env) {
     const origin = env.ORIGIN || new URL(request.url).origin, url = `${origin}/mcp`;
     return handle(request, {
-      origin, app: { name: env.APP_NAME, consent: env.APP_CONSENT }, enrol: env.ENROL === 'open' ? 'open' : 'closed', invite: env.INVITE,
+      origin, app: { name: env.APP_NAME, consent: { zh: env.APP_CONSENT, en: env.APP_CONSENT_EN || env.APP_CONSENT } }, enrol: env.ENROL === 'open' ? 'open' : 'closed', invite: env.INVITE,
       webOrigins: (env.WEB_ORIGINS ?? '').split(',').map((x) => x.trim()).filter(Boolean), place: placeOf(request.headers.get('cf-connecting-ip')),
       device(id) {
         const its = one(env.DEVICE, id), say = (what) => (...args) => its.call(id, url, what, args);

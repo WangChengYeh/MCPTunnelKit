@@ -11,6 +11,7 @@ import { createRelay, openFile } from './home.mjs';
 import { createPage } from './page.mjs';
 import { connectNgrok } from './ngrok.mjs';
 import * as mac from './mac.mjs';
+import { Said, wordsOf } from './words.mjs';
 import { RULES, LIMITS } from '../core.mjs';
 
 const args = process.argv.slice(2).filter((a) => !/main\.mjs$/.test(a)), option = (name) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : args[i + 1]; };
@@ -32,7 +33,7 @@ async function run() {
   const make = async (origin, port) => {
     const relay = createRelay({ origin, app: product.app, webOrigins: [...product.webOrigins, ...(process.env.MCP_RELAY_WEB_ORIGINS?.split(',').filter(Boolean) ?? [])], file,
       rules: testing('MCP_RELAY_TEST_RULES', RULES), limits: testing('MCP_RELAY_TEST_LIMITS', LIMITS) });
-    try { now.port = await relay.listen(port); } catch { throw new Error(`127.0.0.1:${port} 被別的程式用掉了，關掉它再試一次`); }
+    try { now.port = await relay.listen(port); } catch { throw new Said(`127.0.0.1:${port} 被別的程式用掉了，關掉它再試一次`, `Another program is using 127.0.0.1:${port}. Close it and try again`); }
     now.relay = relay;
   };
   const stop = async () => { const { relay, tunnel } = now; now.relay = now.tunnel = null; await tunnel?.close(); await relay?.close(); };
@@ -42,7 +43,7 @@ async function run() {
     try {
       if (way.kind === 'own') {
         const origin = address(way.at);
-        if (!origin) throw new Error('網址要是 https:// 開頭，後面只有名字');
+        if (!origin) throw new Said('網址要是 https:// 開頭，後面只有名字', 'The address must be https:// and a name, nothing after it');
         await stop(); await make(origin, RELAY);
         kept.way = { kind: 'own', at: origin };
       } else {
@@ -50,7 +51,7 @@ async function run() {
         const port = await free(RELAY); // the tunnel's own business, so any will do
         now.tunnel = await connectNgrok({ token: way.token, at: way.at, port });
         const origin = address(now.tunnel.url);
-        if (!origin) throw new Error('ngrok 沒有給網址');
+        if (!origin) throw new Said('ngrok 沒有給網址', 'ngrok gave no address');
         await make(origin, port);
         kept.way = { kind: 'ngrok', token: way.token, at: origin };
       }
@@ -58,14 +59,14 @@ async function run() {
     } catch (error) {
       await stop();
       if (kept.way && way !== kept.way) await reach(kept.way).catch(() => {}); // what worked before goes on
-      now.wrong = String(error?.message ?? error).slice(0, 300);
+      now.wrong = wordsOf(error);
       throw error;
     }
   };
 
   if (option('at')) {
     await connect({ kind: 'own', at: option('at') });
-    if (args.includes('--pair')) console.log(`配對碼（10 分鐘內用一次）：${shown(now.relay.pairing.start())}`);
+    if (args.includes('--pair')) console.log(`配對碼，10 分鐘內用一次 / Pairing code, once within 10 minutes: ${shown(now.relay.pairing.start())}`);
     console.log(`ready ${now.relay.home.origin} 127.0.0.1:${now.port}`);
     return;
   }
@@ -73,7 +74,7 @@ async function run() {
   mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
   writeFileSync(join(FOLDER, 'page.json'), JSON.stringify({ url: page.url, pid: process.pid }), { mode: 0o600 });
   console.log(`ready page ${new URL(page.url).host}`);
-  if (process.stdout.isTTY) console.log(`設定頁（只有這台電腦打得開）：${page.url}`); // it holds the page's secret: to the person, not to a log
+  if (process.stdout.isTTY) console.log(`設定頁，只有這台電腦打得開 / Settings, on this computer only: ${page.url}`); // it holds the page's secret: to the person, not to a log
   for (let wait = 5; ;) { // at login the network may not be there yet, and it may go while somebody changes the address
     await turn.catch(() => {});
     if (kept.way && !now.relay) { try { await connect(kept.way); wait = 5; } catch { wait = Math.min(wait * 2, 300); } }
@@ -88,4 +89,4 @@ const pageUrl = () => { try { return JSON.parse(readFileSync(join(FOLDER, 'page.
 
 if (args[0] === 'run') run().catch((error) => { console.error(String(error?.message ?? error)); process.exit(1); });
 else if (platform() === 'darwin') mac.install({ product, folder: FOLDER, pageUrl }).catch((error) => { mac.tell(product.title, String(error?.message ?? error)); process.exit(1); });
-else { console.error('用法：run [--at https://你的網址 --port 47810 --pair]'); process.exit(2); }
+else { console.error('用法 / Usage: run [--at https://relay.example.com --port 47810 --pair]'); process.exit(2); }

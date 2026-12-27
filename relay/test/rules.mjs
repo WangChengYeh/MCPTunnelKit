@@ -148,6 +148,14 @@ export const rules = (kind, more = () => {}) => describe(kind.name, { concurrenc
     assert.match((await (await ai(relay).login((await one.client.code()).code)).tool()).words, /事情可能已經做了/);
   });
 
+  test('the login page speaks the language that stands first in the browser', async () => {
+    const page = async (accept, more = {}) => { const got = await asker(relay)(`/oauth/authorize?${query(CLAUDE, more)}`, { headers: accept ? { 'accept-language': accept } : {} }); return got.text(); };
+    for (const at of ['en-US,en;q=0.9,zh-TW;q=0.8', 'ja-JP,en;q=0.5', 'fr', 'zh;q=0.2,en;q=0.9']) { const html = await page(at); assert.match(html, /<html lang="en">/, at); assert.match(html, /Let Claude operate your Made-up &#60;App&#62;\?/); assert.match(html, /made-up data/); assert.doesNotMatch(html, /[\u3400-\u9fff]/); }
+    for (const at of [null, 'zh-TW,zh;q=0.9,en;q=0.8', 'ja,zh-Hant;q=0.9,en;q=0.1', 'zh-CN']) { const html = await page(at); assert.match(html, /<html lang="zh-Hant">/, String(at)); assert.match(html, /也拿得到假資料/); }
+    const wrong = await asker(relay)('/oauth/authorize', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN, 'accept-language': 'en' }, body: String(query(CLAUDE, { code: 'AAAABBBB' })) });
+    assert.equal(wrong.status, 403); assert.match(await wrong.text(), /wrong or has expired/);
+  });
+
   test('an app that never answers keeps no place for ever', async () => {
     let stuck = true; const one = await dev({ setTimer: (f, ms) => setTimeout(f, ms === 10000 || ms === 25000 ? ms : Math.min(ms, 300)), tool: (rpc, ok) => (stuck ? new Promise(() => {}) : ok({ content: [{ type: 'text', text: 'done' }] })) }), claude = await ai(relay).login((await one.client.code()).code);
     await Promise.all(Array.from({ length: 8 }, () => claude.tool())); stuck = false; assert.equal((await claude.tool()).words, 'done');

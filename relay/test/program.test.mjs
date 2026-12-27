@@ -42,6 +42,9 @@ test('its page: only for who opened it, and never through the tunnel', async () 
   const first = await page('/'); assert.equal(first.status, 200); assert.ok(!first.text.includes(pass)); assert.match(first.headers['content-security-policy'], /default-src 'none'/);
   for (const more of [{}, { pass: 'x' }, { pass, headers: { host: 'evil.app' } }, { pass, headers: { host: `localhost:${PAGE}` } }, { pass, headers: { origin: 'https://evil.app' } }]) assert.equal((await page('/state', more)).status, 403);
   assert.match((await say({ do: 'own', at: 'http://made-up.app' })).wrong, /https/); assert.match((await say({ do: 'ngrok', token: 'x' })).wrong, /authtoken/);
+  for (const [accept, lang] of [['en-GB,en;q=0.9', 'en'], ['zh-TW,en;q=0.5', 'zh-Hant']]) for (const at of ['/', '/page.js', '/state']) { // the whole page in one language
+    const { text } = await page(at, { pass, headers: { 'accept-language': accept } }); if (at === '/') assert.ok(text.includes(`lang="${lang}"`)); if (lang === 'en') assert.doesNotMatch(text, /[\u3400-\u9fff]/, at); assert.doesNotMatch(text, /undefined/, at);
+  }
   const on = await say({ do: 'own', at: ORIGIN }); assert.equal(on.mcp, `${ORIGIN}/mcp`); assert.equal(on.wrong, null);
   const made = await say({ do: 'pair' }); assert.match(made.code.whole, new RegExp(`^${ORIGIN} [A-Z2-9-]{14}$`)); assert.match(made.code.qr, /^data:image\/svg/);
   const ask = asker(it.relay); for (const path of ['/state', '/do', '/page.js']) assert.equal((await ask(path, { headers: { 'x-pass': pass } })).status, 404); // the tunnel's port knows nothing of it

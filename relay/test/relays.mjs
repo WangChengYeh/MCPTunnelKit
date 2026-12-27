@@ -11,7 +11,7 @@ import { LIMITS, RULES } from '../core.mjs';
 import { createRelayClient } from '../client/mcp-relay.mjs';
 
 export const ORIGIN = 'https://relay.made-up.app', PAGE = 'https://app.made-up.app';
-const app = { name: 'Made-up <App>', consent: '也拿得到假資料。' };
+const app = { name: 'Made-up <App>', consent: { zh: '也拿得到假資料。', en: 'It can also get made-up data.' } };
 const RULES_HERE = { asked: 100000, answer: 1500, again: 50, hello: 400 }, LIMITS_HERE = { login: [6, 200], pair: [20, 200], enrol: [100, 1000], register: [100, 1000] };
 
 export const own = { name: 'self', async start({ enrol = 'open', invite, rules = {}, limits = {} } = {}) {
@@ -27,7 +27,7 @@ export const cloud = { name: 'cloudflare', async start({ enrol = 'open', invite,
   const folder = await mkdtemp(join(tmpdir(), 'relay-'));
   const made = async () => { const mf = new Miniflare({ ...convertV4MiniflareOptions({ name: 'relay', modules: true, script, compatibilityDate: '2026-12-01', port: 0, host: '127.0.0.1',
     durableObjects: { DEVICE: { className: 'DeviceHome', useSQLite: true }, CODE: { className: 'CodeHome', useSQLite: true }, COUNT: { className: 'CountHome', useSQLite: true } },
-    bindings: { ORIGIN, APP_NAME: app.name, APP_CONSENT: app.consent, ENROL: enrol, WEB_ORIGINS: PAGE, ...(invite ? { INVITE: invite } : {}), TEST_RULES: JSON.stringify({ ...RULES_HERE, ...rules }), TEST_LIMITS: JSON.stringify({ ...LIMITS_HERE, ...limits }) } }), resourcePersistencePath: folder });
+    bindings: { ORIGIN, APP_NAME: app.name, APP_CONSENT: app.consent.zh, APP_CONSENT_EN: app.consent.en, ENROL: enrol, WEB_ORIGINS: PAGE, ...(invite ? { INVITE: invite } : {}), TEST_RULES: JSON.stringify({ ...RULES_HERE, ...rules }), TEST_LIMITS: JSON.stringify({ ...LIMITS_HERE, ...limits }) } }), resourcePersistencePath: folder });
     return { mf, port: Number((await mf.ready).port) }; };
   let now = await made();
   return { port: () => now.port, get mf() { return now.mf; }, async again() { await now.mf.dispose(); now = await made(); }, stop: async () => { await now.mf.dispose(); await rm(folder, { recursive: true, force: true }); } };

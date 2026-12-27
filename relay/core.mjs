@@ -84,13 +84,14 @@ const SETUP = {
   'tools/list': [{ 'mcp-protocol-version': OLDER[0] }, {}],
   'server/discover': [{ 'mcp-protocol-version': NEWER, 'mcp-method': 'server/discover' }, { _meta: { 'io.modelcontextprotocol/protocolVersion': NEWER, 'io.modelcontextprotocol/clientCapabilities': {} } }],
 };
+/** What an AI hears, in both languages: it tells the person in theirs. */
 export const WORDS = {
-  away: 'App 現在連不到。請使用者打開 App，留在畫面上，再試一次。',
-  late: 'App 收到了，但 25 秒內沒有回答。事情可能已經做了，先看現在的狀態，不要馬上重做。',
-  lost: 'App 收到後斷線了。事情可能已經做了，等它連回來，先看現在的狀態。',
-  busy: 'App 還在做前面幾件事。等幾秒再試一次。',
-  loading: 'App 正在載入。等 5 到 20 秒，再試一次。',
-  often: '一小時內問太多次了，等一下再試。',
+  away: 'App 現在連不到。請使用者打開 App，留在畫面上，再試一次。 The app cannot be reached now. Ask the person to open it and keep it on the screen, then try again.',
+  late: 'App 收到了，但 25 秒內沒有回答。事情可能已經做了，先看現在的狀態，不要馬上重做。 The app got this but did not answer within 25 seconds. It may be done already: look at the state first, do not do it again at once.',
+  lost: 'App 收到後斷線了。事情可能已經做了，等它連回來，先看現在的狀態。 The app got this and then went off the line. It may be done already: wait till it is back and look at the state first.',
+  busy: 'App 還在做前面幾件事。等幾秒再試一次。 The app is still busy with what was asked before. Try again in a few seconds.',
+  loading: 'App 正在載入。等 5 到 20 秒，再試一次。 The app is loading. Try again in 5 to 20 seconds.',
+  often: '一小時內問太多次了，等一下再試。 Too many questions within the hour. Try again later.',
 };
 
 /** One device: its key, the AIs that may work it, and its line. Its home keeps one a device and gives it: kept (what save() was last given, or
@@ -303,11 +304,11 @@ export class Device {
 }
 
 // ---- what is asked over https ----
-/** home: { origin: 'https://…', host: where a Request cannot carry it (a browser's drops Host), app: { name, consent }, enrol: 'open' | 'closed' | 'pair', invite, webOrigins: [], place: who asks ('' when it cannot be told),
+/** home: { origin: 'https://…', host: where a Request cannot carry it (a browser's drops Host), app: { name, consent: words or { zh, en } }, enrol: 'open' | 'closed' | 'pair', invite, webOrigins: [], place: who asks ('' when it cannot be told),
  *          device(id) → a Device (or a stub of one), take(digest) → the id that code was given to, once; often(kind, place) → true when it is too often;
  *          line(id, hello) → the Response that takes the device's WebSocket; pairing: Pairing (enrol 'pair') } */
 export async function handle(request, home) {
-  const url = new URL(request.url), path = url.pathname, method = request.method, origin = home.origin, resource = `${origin}/mcp`;
+  const url = new URL(request.url), path = url.pathname, method = request.method, origin = home.origin, resource = `${origin}/mcp`, en = english(request.headers.get('accept-language'));
   const from = request.headers.get('origin'), page = home.webOrigins?.includes(from) ? { 'access-control-allow-origin': from, vary: 'Origin' } : {};
   const answer = (status, body = '', type = 'application/json; charset=utf-8', headers = {}) => new Response(method === 'HEAD' || status === 204 ? null : typeof body === 'string' ? body : JSON.stringify(body), {
     status, headers: { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', ...page, ...headers } });
@@ -334,7 +335,7 @@ export async function handle(request, home) {
 
   const posts = { '/mcp': RULES.body, '/oauth/authorize': 16 << 10, '/oauth/token': 16 << 10, '/oauth/register': 16 << 10, '/api/remote/enrol': 1 << 10, '/api/remote/pair': 1 << 10, '/api/remote/pair/hello': 1 << 10 };
   if (!Object.hasOwn(posts, path)) return answer(404, { error: 'not found' });
-  if (path === '/oauth/authorize' && method === 'GET') return login(Object.fromEntries(url.searchParams), home, resource, answer);
+  if (path === '/oauth/authorize' && method === 'GET') return login(Object.fromEntries(url.searchParams), home, resource, answer, en);
   if (method === 'OPTIONS' && path.startsWith('/api/remote/') && page.vary) return preflight(answer);
   if (method !== 'POST') return only('POST');
   const body = await read(request, posts[path]);
@@ -359,11 +360,11 @@ export async function handle(request, home) {
   }
   if (path === '/oauth/authorize') {
     const q = Object.fromEntries(new URLSearchParams(body)), { who, error } = wrong(q, resource);
-    if (!who || error) return login(q, home, resource, answer);
-    if (await home.often('login', home.place)) return login(q, home, resource, answer, '試太多次了，一小時後再試。');
+    if (!who || error) return login(q, home, resource, answer, en);
+    if (await home.often('login', home.place)) return login(q, home, resource, answer, en, 'often');
     const code = await digest(typed(q.code)), id = await home.take(code);
     const grant = id && await home.device(id).grant(code, { ...q, scope: SCOPES.filter((s) => (q.scope ?? '').split(' ').includes(s)).join(' ') || SCOPES[0] }, who.name);
-    return grant ? lead(q, { code: grant }, origin, answer) : login(q, home, resource, answer, '登入碼不對，或過期了。在 App 裡再按一次「登入碼」，用新的。');
+    return grant ? lead(q, { code: grant }, origin, answer) : login(q, home, resource, answer, en, 'code');
   }
 
   // ---- a device that has no key yet ----
@@ -460,16 +461,34 @@ function lead(q, more, iss, answer) {
   return answer(302, '', 'text/plain', { location: `${q.redirect_uri}${q.redirect_uri.includes('?') ? '&' : '?'}${back}` });
 }
 const STYLE = 'body{font:17px/1.7 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;max-width:26rem;margin:8vh auto;padding:0 1.2rem;color:#24302c;background:#f6f8f4}h1{font-size:1.4rem}input,button{font:inherit;box-sizing:border-box;width:100%;padding:.8rem;border-radius:12px;border:1px solid #b9c8bd}input[name=code]{font-size:1.5rem;letter-spacing:.2em;text-align:center;text-transform:uppercase}button{margin-top:1rem;background:#1f5c47;color:#fff;border:0}.wrong{color:#a12c2c}';
-function login(q, home, resource, answer, complaint = '') {
-  const { who, error } = wrong(q, resource), app = safe(home.app.name);
-  const page = (status, title, body, to = '') => answer(status, `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${STYLE}</style><h1>${title}</h1>${body}</html>`, 'text/html; charset=utf-8',
+/** A page's language by the browser's own list: Chinese or English, whichever stands first there. */
+export function english(accept) {
+  const said = String(accept ?? '').split(',').map((x, i) => { const [tag, q] = x.trim().toLowerCase().split(/;\s*q=/); return { tag, at: i, q: q === undefined ? 1 : Number(q) || 0 }; }).filter((x) => x.tag && x.tag !== '*' && x.q > 0).sort((a, b) => b.q - a.q || a.at - b.at);
+  return said.length > 0 && !(said.find((x) => /^(zh|en)\b/.test(x.tag))?.tag.startsWith('zh'));
+}
+const PAGE = {
+  zh: { not: ['不能登入', '這個 AI 程式，或它要回去的網址，不在可以登入的名單上。'], title: (ai, app) => `讓 ${ai} 操作你的 ${app}？`,
+    own: (ai) => `<b>請確認你剛在這台電腦啟動 ${ai} 登入。</b>名字是那個程式自己說的，這裡沒辦法驗證。別人傳來的連結，請關掉這一頁。`,
+    may: (ai, told) => `同意後，${ai} 可以操作這個 App。${told}資料由那家 AI 公司照它自己的規定處理，隨時可以在 App 關掉。`, back: '登入後會回到：',
+    how: '在 App 的 MCP 連線設定按「登入碼」，把看到的字輸入這裡。看不到「登入碼」，就是 App 還沒連上這個網址。', code: '登入碼', yes: (ai) => `同意，讓 ${ai} 操作`,
+    care: '<b>登入碼只給你自己開始的登入。</b>不是你要登入的，或有人叫你把登入碼給他，關掉這一頁就好。',
+    wrong: { often: '試太多次了，一小時後再試。', code: '登入碼不對，或過期了。在 App 裡再按一次「登入碼」，用新的。' } },
+  en: { not: ['Cannot sign in', 'This AI program, or the address it wants to go back to, is not on the list of those that may sign in.'], title: (ai, app) => `Let ${ai} operate your ${app}?`,
+    own: (ai) => `<b>Make sure that you have just started a sign-in from ${ai} on this computer.</b> The name is what the program says of itself and cannot be checked here. If somebody sent you this link, close this page.`,
+    may: (ai, told) => `If you agree, ${ai} can operate this app. ${told} The company behind the AI handles the data by its own rules. You can turn this off in the app at any time.`, back: 'After signing in you go back to: ',
+    how: 'In the app’s MCP connection settings, tap “Sign-in code” and type what you see here. If there is no “Sign-in code”, the app is not connected to this address yet.', code: 'Sign-in code', yes: (ai) => `Agree and let ${ai} operate it`,
+    care: '<b>The code is only for a sign-in that you started yourself.</b> If you did not start this, or somebody asks you for the code, just close this page.',
+    wrong: { often: 'Too many tries. Try again in an hour.', code: 'The code is wrong or has expired. Tap “Sign-in code” in the app again and use the new one.' } },
+};
+function login(q, home, resource, answer, en, complaint = '') {
+  const { who, error } = wrong(q, resource), app = safe(home.app.name), say = en ? PAGE.en : PAGE.zh, told = typeof home.app.consent === 'string' ? home.app.consent : home.app.consent[en ? 'en' : 'zh'];
+  const page = (status, title, body, to = '') => answer(status, `<!doctype html><html lang="${en ? 'en' : 'zh-Hant'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${STYLE}</style><h1>${title}</h1>${body}</html>`, 'text/html; charset=utf-8',
     { 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${to}; frame-ancestors 'none'; base-uri 'none'`, 'x-frame-options': 'DENY' });
-  if (!who) return page(400, '不能登入', '<p>這個 AI 程式，或它要回去的網址，不在可以登入的名單上。</p>');
+  if (!who) return page(400, say.not[0], `<p>${say.not[1]}</p>`);
   if (error) return lead(q, { error }, home.origin, answer);
   const back = new URL(q.redirect_uri), to = /^https?:$/.test(back.protocol) ? back.origin : back.protocol;
   const keep = ['client_id', 'redirect_uri', 'response_type', 'code_challenge', 'code_challenge_method', 'state', 'resource', 'scope'].filter((k) => k in q).map((k) => `<input type="hidden" name="${k}" value="${safe(q[k])}">`).join('');
-  const own = who.local ? `<p><b>請確認你剛在這台電腦啟動 ${safe(who.name)} 登入。</b>名字是那個程式自己說的，這裡沒辦法驗證。別人傳來的連結，請關掉這一頁。</p>` : '';
-  return page(complaint ? 403 : 200, `讓 ${safe(who.name)} 操作你的 ${app}？`, `${own}<p>同意後，${safe(who.name)} 可以操作這個 App。${safe(home.app.consent)}資料由那家 AI 公司照它自己的規定處理，隨時可以在 App 關掉。</p><p>登入後會回到：<b>${safe(back.host)}</b></p>
-<p>在 App 的 MCP 連線設定按「登入碼」，把看到的字輸入這裡。看不到「登入碼」，就是 App 還沒連上這個網址。</p>${complaint ? `<p class="wrong" role="alert">${complaint}</p>` : ''}
-<form method="post" action="${safe(home.origin)}/oauth/authorize">${keep}<input name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" required autofocus aria-label="登入碼"><button>同意，讓 ${safe(who.name)} 操作</button></form><p><b>登入碼只給你自己開始的登入。</b>不是你要登入的，或有人叫你把登入碼給他，關掉這一頁就好。</p>`, to);
+  const own = who.local ? `<p>${say.own(safe(who.name))}</p>` : '';
+  return page(complaint ? 403 : 200, say.title(safe(who.name), app), `${own}<p>${say.may(safe(who.name), safe(told))}</p><p>${say.back}<b>${safe(back.host)}</b></p><p>${say.how}</p>${complaint ? `<p class="wrong" role="alert">${say.wrong[complaint]}</p>` : ''}
+<form method="post" action="${safe(home.origin)}/oauth/authorize">${keep}<input name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" required autofocus aria-label="${say.code}"><button>${say.yes(safe(who.name))}</button></form><p>${say.care}</p>`, to);
 }

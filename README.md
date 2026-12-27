@@ -37,6 +37,7 @@ Claude / ChatGPT / Codex  ──https /mcp──▶  relay  ◀──WebSocket�
 | `relay/products/` | 每個 App 的名字和同意畫面的字 |
 | `experiments/in-app/` | 實驗：relay 放進手機 App 裡。結論是不放進產品，原因寫在裡面 |
 | `docs/YOGA_3D_CITY.md` | Yoga 3D City 那一邊要接的 |
+| `docs/CLOUDFLARE.md` | 放上 Cloudflare 的順序、檢查和費用 |
 | `relay-oauth/` | 原本的 Python 版，Yoga 3D City 的主機還在用同一份。新的功能不加在這裡 |
 
 一個 relay 服務一個 App（很多支手機）；另一個 App 就再放一個。要一個主機服務很多個 App，`relay-oauth/` 有登記表的做法。
@@ -71,7 +72,7 @@ node scripts/cloud-config.mjs products/yoga-3d-city.json --enrol open
 # 它會印出要執行的那一行；那一行才會真的放上去
 ```
 
-`--enrol closed` 時，只有知道邀請碼的 App 拿得到 key，先給自己人試用這個。設定邀請碼的那一行也會印出來。
+`--enrol closed` 時，只有知道邀請碼的 App 拿得到 key，先給自己人試用這個。設定邀請碼的那一行也會印出來。放好之後用 `node scripts/check-live.mjs https://網址` 檢查，從外面走完一整趟，全部是假資料。帳戶、順序、哪些會花錢在 `docs/CLOUDFLARE.md`。
 
 ## App 怎麼接
 
@@ -107,4 +108,4 @@ const { code } = await line.code();             // 給使用者看，讓他輸�
 - iPhone 的 App 離開畫面，線就斷；回來會自己接上，AI 不用重新登入。
 - ngrok 免費方案每月 20,000 次、1 GB，第一次打開登入頁會先看到 ngrok 的提醒頁（2026-12-27 查的）。一直問「有沒有新的」的 AI 會用得很快。
 - 自己裝的 relay，電腦睡著時連不到。
-- 登入頁和設定頁目前只有中文。
+- 登入頁和設定頁照瀏覽器的語言，只有中文和英文。
