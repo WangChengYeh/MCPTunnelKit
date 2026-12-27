@@ -1,0 +1,25 @@
+name: OAuth Relay regression
+on:
+  push:
+    paths: ['relay-oauth/**', '.github/workflows/oauth-relay.yml']
+  pull_request:
+    paths: ['relay-oauth/**', '.github/workflows/oauth-relay.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: relay-oauth
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m unittest discover -s . -p 'test_*.py'
+      - run: node --test client/mcp-relay.test.mjs

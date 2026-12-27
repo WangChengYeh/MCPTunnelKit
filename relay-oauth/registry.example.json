@@ -1,0 +1,16 @@
+{
+  "instances": [
+    {
+      "id": "yoga2",
+      "name": "Yoga2",
+      "consent": "允許使用者明確核准的 Yoga2 MCP 工具；可能包含練習狀態、姿勢、上課紀錄及使用者另行核准的畫面或其他資料。",
+      "origins": ["https://wangchengyeh.github.io"]
+    },
+    {
+      "id": "my-notes",
+      "name": "My Notes (example)",
+      "consent": "只授權合成測試筆記的讀取；實際 App 必須另行定義並實施明確工具權限。",
+      "origins": ["https://notes.example"]
+    }
+  ]
+}
