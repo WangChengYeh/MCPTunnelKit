@@ -18,8 +18,8 @@
 
 | 連線方式 | 使用者看到的一句話 | 打開前的同意畫面要寫 |
 |---|---|---|
-| Cloudflare（預設）<br>Cloudflare (default) | 不用電腦，打開就能用<br>No computer needed. Turn it on and use it | 內容會經過開發者在 Cloudflare 的中轉站，不會存；再交給你選的 AI<br>What you share passes through the developer’s relay on Cloudflare, which does not keep it, and goes to the AI you choose |
-| 自己裝的 relay<br>My own relay | 在自己的電腦裝，內容不經過開發者<br>Runs on your own computer. Nothing passes through the developer | 架這個網址的人看得到相機畫面和你說的話，也能操作這個 App。只填你自己電腦上看到的網址<br>Whoever runs this address can see the camera picture and what you say, and can operate this app. Only enter the address that your own computer shows |
+| 雲端中轉站（預設）<br>Cloud relay (default) | 不用電腦，打開就能用<br>No computer needed. Turn it on and use it | 內容會經過開發者在 Cloudflare 的中轉站，不會存；再交給你選的 AI<br>What you share passes through the developer’s relay on Cloudflare, which does not keep it, and goes to the AI you choose |
+| 個人中轉站<br>Personal relay | 在自己的電腦裝，內容不經過開發者<br>Runs on your own computer. Nothing passes through the developer | 架這個網址的人看得到相機畫面和你說的話，也能操作這個 App。只填你自己電腦上看到的網址<br>Whoever runs this address can see the camera picture and what you say, and can operate this app. Only enter the address that your own computer shows |
 | OpenAI 的通道（這個 App 不放，見第 4 節）<br>OpenAI’s tunnel (not in this app) | 用自己的 OpenAI 帳戶，只能接 ChatGPT 和 Codex，要方案支援<br>Uses your own OpenAI account. ChatGPT and Codex only, if your plan has it | 內容交給 OpenAI<br>What you share goes to OpenAI |
 
 relay 的登入頁照瀏覽器的語言顯示中文或英文，裡面叫使用者按的鈕是「登入碼」和 “Sign-in code”，App 裡的鈕要一樣。AI 聽到的原因兩種語言都有。
@@ -48,7 +48,7 @@ relay 的登入頁照瀏覽器的語言顯示中文或英文，裡面叫使用�
 - 其他跟現在的 `/api/remote/phone` 一樣。
 - 選單加「刪掉這個連線」：送 `{ "do": "forget" }`，再丟掉 key。兩家商店都要求能刪。
 
-## 3. 自己裝的 relay
+## 3. 個人中轉站（自己裝的 relay）
 
 - 一個輸入框，可以貼上「網址 配對碼」整串，或在 App 裡掃電腦上的 QR 圖。不接受外面的連結。
 - 檢查網址、配對的四步，照 `docs/PROTOCOL.md` 第 1 節，那裡有固定的答案可以對。**不可以把配對碼送出去。**

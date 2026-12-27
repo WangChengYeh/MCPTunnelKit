@@ -39,6 +39,7 @@ const first = page(); process.kill(first.pid, 'SIGKILL');
 must(await until(async () => page().pid !== first.pid && await answers()), 'back by itself after it fell over');
 const second = page(); must(open(installed) && page().pid === second.pid, 'opened again: the same one, not a second');
 must((await all(second.url, { do: 'own', at: 'https://made-up.app' })).mcp === 'https://made-up.app/mcp', 'takes an address');
+const ngrok = (await all(second.url, { do: 'ngrok', token: 'made-up-token-that-nobody-has-00' })).wrong ?? ''; must(/不認得|does not know|連不上|cannot be reached/.test(ngrok), `ngrok’s part is in it, and says: ${ngrok}`); // the address before it goes on
 must(open(download) && page().pid !== second.pid && await until(answers), 'a newer one opened over it takes its place');
 must(await until(async () => (await ask(page().url))?.at === 'https://made-up.app'), 'and keeps the address');
 if (os === 'win32') { must(!existsSync(installed + MARK), 'Windows does not ask about it again'); must(quiet('reg.exe', 'query', LISTED).includes('UninstallString'), 'among the installed apps'); must(await until(() => existsSync(at.link)), 'in the Start menu'); }

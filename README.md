@@ -11,7 +11,7 @@ Claude / ChatGPT / Codex  ──https /mcp──▶  relay  ◀──WebSocket�
 
 ## 三種，使用者自己選
 
-| | Cloudflare | 自己裝 | OpenAI 的通道 |
+| | 雲端中轉站（Cloudflare） | 個人中轉站（自己裝） | OpenAI 的通道 |
 |---|---|---|---|
 | 誰架 | App 的開發者 | 使用者，裝在自己的電腦 | OpenAI，用使用者自己的帳戶 |
 | 使用者要做什麼 | 打開就好 | 點兩下安裝、給它一個網址、配對一次 | 開通道、填 key |
@@ -28,7 +28,7 @@ Claude / ChatGPT / Codex  ──https /mcp──▶  relay  ◀──WebSocket�
 |---|---|
 | `relay/core.mjs` | 核心 |
 | `relay/cloudflare/` | 在 Cloudflare 上的家：一支手機一個 Durable Object，沒人問的時候睡著，不算錢 |
-| `relay/self/` | 在自己電腦上的家：一個檔案，附設定頁；Mac 上開機自動啟動，能一鍵移除 |
+| `relay/self/` | 在自己電腦上的家：個人中轉站：一個檔案，附設定頁；Mac、Windows、Linux 登入後自動啟動，能一鍵移除 |
 | `relay/client/mcp-relay.mjs` | App 的那一端（網頁、WebView）：配對、重連、期限、每件事先問 App 准不准 |
 | `relay/client/ways.mjs` | 三種放在一起：使用者選一種，前一種先關掉 |
 | `mobile/`、`native/`、`javascript/` | OpenAI 通道的那一種，`docs/OPENAI.md` 寫怎麼接 |
@@ -59,11 +59,15 @@ npm run relay                     # 打開它印出來的設定頁，整串網�
 node self/main.mjs run --at https://relay.example.com --pair
 ```
 
-包成 Mac 的 App（在 Mac 上執行，會簽名；給別人用的要 Apple 開發者帳戶，再跑 `scripts/notarize-mac.sh`）：
+包成別人下載就能打開的一個檔案，不用裝 Node 或 ngrok：
 
 ```sh
-node scripts/pack-mac.mjs --product products/yoga-3d-city.json
+node scripts/pack.mjs --product products/yoga-3d-city.json                          # 這台電腦用的
+node scripts/pack.mjs --product products/yoga-3d-city.json --os linux --arch arm64  # mac、windows、linux；arm64、x64
+node scripts/try.mjs 包好的程式 --product products/yoga-3d-city.json                 # 在這台電腦上裝、弄倒、再開、換新、移除，不留東西
 ```
+
+哪一台電腦都包得出來，但 Windows 的圖示要在 Windows 上包，Mac 的簽名要在 Mac 上做；Mac 給別人用的還要 Apple 開發者帳戶，再跑 `scripts/notarize-mac.sh`。給一般人看的安裝說明在 [docs/INSTALL.md](docs/INSTALL.md)。
 
 放上 Cloudflare：
 
@@ -101,11 +105,11 @@ const { code } = await line.code();             // 給使用者看，讓他輸�
 
 假資料、在這裡的測試機上：兩個家的登入、轉送、重連、睡著再醒、連續五千次提問、網址打錯、陌生人猜碼，和 MCP 官方的 client 自己走完登入。包好的程式在 Linux 上問過同一批問題。OpenAI 的通道用它自己的程式庫，對著這台機器上的假雲端走完一趟。
 
-還沒試過：Mac 的安裝檔（`relay/scripts/try-mac.sh` 會在一台 Mac 上裝、關掉、再開、移除，不留東西）、真的 Claude 和 ChatGPT 帳戶、真的 ngrok 帳戶、OpenAI 真的通道、放上 Cloudflare、真的手機。
+@@TRIED@@
 
 ## 知道的限制
 
 - iPhone 的 App 離開畫面，線就斷；回來會自己接上，AI 不用重新登入。
 - ngrok 免費方案每月 20,000 次、1 GB，第一次打開登入頁會先看到 ngrok 的提醒頁（2026-12-27 查的）。一直問「有沒有新的」的 AI 會用得很快。
-- 自己裝的 relay，電腦睡著時連不到。
+- 個人中轉站，電腦睡著時連不到。
 - 登入頁和設定頁照瀏覽器的語言，只有中文和英文。
